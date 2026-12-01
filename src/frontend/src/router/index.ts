@@ -14,7 +14,7 @@ export const routes: RouteRecordRaw[] = [
     path: '/overview',
     name: 'overview',
     component: () => import('@/feature/PlaceholderView.vue'),
-    meta: { pageTitle: 'Overview' },
+    meta: { pageTitle: 'Overview', requiresAuth: true },
   },
   {
     path: '/list',

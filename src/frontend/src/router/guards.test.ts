@@ -41,7 +41,7 @@ describe('session guard', () => {
       ['/add', '/login'],
       ['/subscription/42', '/login'],
       ['/', '/login'],
-      ['/overview', '/overview'],
+      ['/overview', '/login'],
       ['/login', '/login'],
       ['/register', '/register'],
       ['/forgot-password', '/forgot-password'],

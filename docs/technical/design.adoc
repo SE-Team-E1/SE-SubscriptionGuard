@@ -213,7 +213,7 @@ NOTE: `main.ts` stellt standardmäßig die REST-Repositories bereit (`RestSubscr
 | Pinia
 
 | Router-Guard (`installSessionGuard`)
-| Routen mit `meta.requiresAuth` (`/list`, `/add` und weitere Abo-Routen) ohne Anmeldung auf `/login` umleiten; `/overview`, `/login`, `/register` und `/forgot-password` bleiben frei; `/` führt auf `/list`
+| Routen mit `meta.requiresAuth` (`/list`, `/add`, `/overview` und weitere Abo-Routen) ohne Anmeldung auf `/login` umleiten; `/login`, `/register` und `/forgot-password` bleiben frei; `/` führt auf `/list`
 | `useSessionStore`; Vue Router (`meta.requiresAuth`, `meta.layout: 'auth'` blendet die Bottom-Navigation aus)
 
 | AddSubscriptionView
