@@ -77,10 +77,23 @@ class SubscriptionSerializerTest(TestCase):
         self.assertFalse(serializer.is_valid())
         self.assertIn("categoriesId", serializer.errors)
 
-    def test_empty_name_is_valid(self):
+    def test_missing_name_fails(self):
+        data = {k: v for k, v in self.valid_data.items() if k != "name"}
+        serializer = SubscriptionSerializer(data=data, context={"request": self._get_request()})
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("name", serializer.errors)
+
+    def test_empty_name_fails(self):
         data = {**self.valid_data, "name": ""}
         serializer = SubscriptionSerializer(data=data, context={"request": self._get_request()})
-        self.assertTrue(serializer.is_valid(), serializer.errors)
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("name", serializer.errors)
+
+    def test_whitespace_name_fails(self):
+        data = {**self.valid_data, "name": "   "}
+        serializer = SubscriptionSerializer(data=data, context={"request": self._get_request()})
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("name", serializer.errors)
 
     def test_renewal_amount_must_be_positive(self):
         data = {**self.valid_data, "renewal": {"amount": 0, "unit": "months"}}
@@ -210,3 +223,67 @@ class SubscriptionSerializerTest(TestCase):
         self.assertTrue(serializer.is_valid(), serializer.errors)
         updated = serializer.save()
         self.assertEqual(updated.user, self.user)  # user bleibt gleich
+
+    # -------------------------
+    # Partial Update (PATCH)
+    # -------------------------
+
+    def _create_subscription(self):
+        return Subscription.objects.create(
+            id="sub-patch",
+            createdAt="2024-01-01T00:00:00Z",
+            name="Alt",
+            providerId=self.provider,
+            price=9.99,
+            price_currency="EUR",
+            renewal_amount=1,
+            renewal_unit="months",
+            bookingDate="2024-01-15",
+            user=self.user,
+        )
+
+    def _patch(self, subscription, data):
+        serializer = SubscriptionSerializer(
+            subscription,
+            data=data,
+            partial=True,
+            context={"request": self._get_request()}
+        )
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        updated = serializer.save()
+        updated.refresh_from_db()
+        return updated
+
+    def test_patch_price_amount_only_keeps_currency(self):
+        updated = self._patch(self._create_subscription(), {"price": {"amount": 4.50}})
+        self.assertEqual(float(updated.price.amount), 4.50)
+        self.assertEqual(str(updated.price_currency), "EUR")
+
+    def test_patch_price_currency_only_keeps_amount(self):
+        updated = self._patch(self._create_subscription(), {"price": {"currency": "USD"}})
+        self.assertEqual(float(updated.price.amount), 9.99)
+        self.assertEqual(str(updated.price_currency), "USD")
+
+    def test_patch_renewal_amount_only_keeps_unit(self):
+        updated = self._patch(self._create_subscription(), {"renewal": {"amount": 3}})
+        self.assertEqual(updated.renewal_amount, 3)
+        self.assertEqual(updated.renewal_unit, "months")
+
+    def test_patch_renewal_unit_only_keeps_amount(self):
+        updated = self._patch(self._create_subscription(), {"renewal": {"unit": "years"}})
+        self.assertEqual(updated.renewal_amount, 1)
+        self.assertEqual(updated.renewal_unit, "years")
+
+    def test_patch_without_name_keeps_name(self):
+        updated = self._patch(self._create_subscription(), {"bookingDate": "2024-02-01"})
+        self.assertEqual(updated.name, "Alt")
+
+    def test_patch_empty_name_fails(self):
+        serializer = SubscriptionSerializer(
+            self._create_subscription(),
+            data={"name": ""},
+            partial=True,
+            context={"request": self._get_request()}
+        )
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("name", serializer.errors)
