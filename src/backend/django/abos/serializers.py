@@ -36,6 +36,8 @@ class SubscriptionSerializer(serializers.ModelSerializer):
   )
   createdAt = serializers.DateTimeField()
   bookingDate = serializers.DateField()
+  # Pflichtfeld: leere oder nur aus Leerzeichen bestehende Namen werden abgelehnt
+  name = serializers.CharField()
 
 
   class Meta:
@@ -75,16 +77,22 @@ class SubscriptionSerializer(serializers.ModelSerializer):
     category_ids = validated_data.pop("categoryIds", None)
     provider = validated_data.pop("providerId", None)
 
+    # Bei PATCH (partial=True) können verschachtelte Objekte unvollständig sein:
+    # nur die mitgeschickten Unterfelder übernehmen, den Rest beibehalten.
     if price_data:
-      instance.price = price_data["amount"]
-      instance.price_currency = price_data["currency"]
+      currency = price_data.get("currency", instance.price_currency)
+      amount = price_data.get("amount", instance.price.amount)
+      instance.price = amount
+      instance.price_currency = currency
 
     if provider:
       instance.providerId = provider
 
     if renewal_data:
-      instance.renewal_amount = renewal_data["amount"]
-      instance.renewal_unit = renewal_data["unit"]
+      if "amount" in renewal_data:
+        instance.renewal_amount = renewal_data["amount"]
+      if "unit" in renewal_data:
+        instance.renewal_unit = renewal_data["unit"]
 
     if category_ids is not None:
       instance.categoryIds.set(category_ids)
