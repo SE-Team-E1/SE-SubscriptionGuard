@@ -21,12 +21,11 @@ CI ist in `.github/workflows/ci.yml` konfiguriert; der erste Lauf auf GitHub ste
 noch aus. Tests gegen den vollständigen Stack, Releases und VM-Deployment
 beschreiben weiterhin den abgestimmten Zielzustand.
 
-IMPORTANT: Nach Integration von Feature 22 nutzt das Frontend die echte API.
-Im Entwicklungsmodus meldet es sich mit dem lokalen Testkonto an; zuvor
-`seed_local` ausführen. Der paketierte Integrationsmodus enthält diese
-Entwicklungshilfe nicht und hat noch keinen Benutzer-Login. Ein vollständiger
-UI-Test ist dort erst nach Integration der Login-Funktion möglich;
-API-Tests mit separat bezogenem Token sind bereits möglich.
+IMPORTANT: Das Frontend nutzt die echte API und bietet Anmeldung und Registrierung.
+In beiden lokalen Modi erfolgt die Anmeldung über `/login`; nach `seed_local`
+kann das Konto `demo` mit `local-demo-password` verwendet werden.
+Die frühere automatische Entwicklungsanmeldung entfällt. Die Sitzung liegt im
+Arbeitsspeicher; nach einem Neuladen ist eine erneute Anmeldung erforderlich.
 
 == Umgebungsübersicht
 
@@ -140,8 +139,8 @@ Für Start und Moduswechsel gibt es Shell-Skripte:
 Die Startskripte stoppen zuerst den bisherigen Modus, bauen die Images und
 warten auf die Bereitschaft der Services. Datenbankdaten bleiben erhalten.
 Die Skripte können auch über ihren vollständigen Pfad aus anderen Verzeichnissen
-aufgerufen werden. Testdaten werden weiterhin explizit mit `seed_local` angelegt. Für die automatische
-Anmeldung im Entwicklungsmodus wird standardmäßig das Konto `demo` verwendet.
+aufgerufen werden. Testdaten werden weiterhin explizit mit `seed_local` angelegt. Anschließend
+über `/login` mit dem lokalen Testkonto anmelden.
 Die entsprechenden direkten Compose-Befehle stehen im Folgenden.
 
 Alle Befehle werden im Repository-Root ausgeführt. Root-`compose.yml` ist das
@@ -314,12 +313,6 @@ Beispielkonfigurationen dokumentieren die benötigten Werte ohne echte Secrets.
 | Serverseitiges Proxy-Ziel von Vite im Entwicklungscontainer
 | Durch Entwicklungs-Compose gesetzt
 
-| `LOCAL_API_USERNAME`, `LOCAL_API_PASSWORD`
-| `demo`, `local-demo-password`
-| Lokale Entwicklungsanmeldung; Compose übergibt diese Werte als
-  `VITE_DEV_API_USERNAME` und `VITE_DEV_API_PASSWORD` an Vite.
-  Die Werte sind im Browser sichtbar, daher nur Testkonten verwenden.
-| Lokal vorbelegt
 |===
 
 IMPORTANT: Passwörter, Schlüssel und Tokens werden nie in Git gespeichert.
