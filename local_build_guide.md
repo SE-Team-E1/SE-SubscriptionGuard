@@ -1,205 +1,206 @@
-# SubscriptionGuard frontend
+# SubscriptionGuard local development
 
-## Local development setup — temporary first draft
+Run **Vite locally with Node.js 22** and **Django's development server plus
+PostgreSQL in Docker**. Backend source is mounted into the container, so Python
+changes trigger automatic reload. No local Python installation or virtual
+environment is required.
 
-This is a **temporary first draft** of the local development setup. It documents
-this branch's current workflow. It is not a production deployment guide.
+Use the separate full Docker stack to test the packaged application.
 
-### 1. Prerequisites
+## 1. Prerequisites
 
-Install Git, Node.js 24 with npm, and Docker Desktop with Docker Compose. Start
-Docker Desktop. Python and PostgreSQL are provided by the containers.
+Install Git, Node.js 22 with its bundled npm, and Docker with Docker Compose V2.
+Start Docker. The frontend `.nvmrc` is an optional hint for nvm; Node must already
+be installed. From `src/frontend`, run `nvm use` if you use nvm, or select Node 22
+with your preferred tool, then confirm `node --version` reports v22.
+
+Default ports: 5173 (Vite), 8001 (Django), 4173 (Cypress), and 8080 for the separate
+integration stack. PostgreSQL has no published host port in either Docker setup.
+The commands below work in PowerShell and Unix shells unless marked otherwise.
+
+## 2. Start the development backend and database
+
+From the repository root:
 
 ```sh
-git --version
+docker compose -f compose.dev.yml up -d --build --wait
+docker compose -f compose.dev.yml ps
+```
+
+This standalone Compose file starts PostgreSQL, runs migrations once as a startup
+step, then starts Django's development server. No frontend container is started.
+Python 3.14 and the backend dependencies are installed in the backend image.
+The API is available at http://localhost:8001/api/schema/swagger/.
+
+The local defaults work without creating any `.env` file. To override them, copy
+the root `.env.example` to `.env` using your editor or file manager; preserve an
+existing file. Compose supplies the Django and PostgreSQL settings to the
+containers, so no additional backend `.env` or Python setup is needed.
+These default credentials and secret key are for local use only.
+
+## 3. Create local test data (optional)
+
+From the repository root:
+
+```sh
+docker compose -f compose.dev.yml exec backend python manage.py seed_local
+```
+
+This creates ordinary users `demo` and `other-demo` with password
+`local-demo-password`, plus example subscriptions. Repeated seeding preserves
+existing accounts and edited data. Alternatively, register through the app.
+
+## 4. Start the frontend locally
+
+In another terminal, open `src/frontend`:
+
+```sh
 node --version
 npm --version
-docker compose version
-```
-
-Keep ports 5173 (frontend), 8001 (backend), 5432 (PostgreSQL), and 5050 (pgAdmin)
-available. Automated UI tests use port 4173.
-
-Run the following setup steps from the repository root unless stated otherwise.
-
-### 2. Configure and start the backend
-
-```sh
-cd src/backend/django
-cp .env.example .env
-```
-
-Edit `.env` and replace the `SECRET_KEY`
-placeholder with a random local secret. On macOS/Linux, `openssl rand -hex 32`
-can generate a value. Copy the output into `SECRET_KEY`, then start the containers:
-
-```sh
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
-```
-
-Use **both Compose files** for this workflow. The development override builds the
-backend from local source and configures PostgreSQL, including overriding the
-example's `USE_POSTGRESQL=false`. It also supplies local database and pgAdmin
-credentials. Django applies database migrations automatically on startup.
-
-Check startup from the same directory:
-
-```sh
-docker compose -f docker-compose.yml -f docker-compose.dev.yml ps
-docker compose -f docker-compose.yml -f docker-compose.dev.yml logs --tail=100 web
-```
-
-The initial image build and database startup can take a while. Wait until Django
-is running, then open the [API documentation](http://localhost:8001/api/schema/swagger/).
-If the API is not ready, inspect the logs; do not continue with account creation
-until the backend responds.
-
-### 3. Create a local test account
-
-Create an account in the app itself: open the registration page of the running
-frontend (step 4) and register with a username, an email address, and a
-password. Registering signs you in directly.
-
-Alternatively, create a superuser on the command line:
-
-```sh
-docker compose -f docker-compose.yml -f docker-compose.dev.yml exec web python manage.py createsuperuser
-```
-
-A superuser has administrator privileges in this local database only; they are
-unnecessary for the app's normal API operations. Regular accounts can also be
-created through `POST /api/auth/register/` in Swagger.
-
-The account and subscriptions persist in the Docker database volume after the
-containers stop. Account creation is only required once for a fresh database.
-
-### 4. Configure and start the frontend
-
-In a second terminal, open the cloned repository and run:
-
-```sh
-cd src/frontend
-cp .env.example .env.local
 npm ci
-```
-
-These copy commands assume a clean setup. Keep existing `.env` and `.env.local`
-files when restarting an already configured checkout. `npm ci` installs the
-lockfile versions; the install script also downloads Cypress.
-
-`.env.local` only contains `VITE_USE_MOCK_REPOSITORIES=false`. There are no
-credentials to configure: you sign in through the login page of the app.
-
-Start Vite:
-
-```sh
 npm run dev
 ```
 
-Open the URL printed by Vite, normally [localhost:5173](http://localhost:5173).
-Vite forwards `/api` requests to the backend at `localhost:8001`.
+`npm ci` installs the locked dependencies and also downloads Cypress through the
+prepare script. Run it on first setup and after frontend dependency changes.
+Ordinary development starts only need `npm run dev`.
 
-Sign in on `/login` with your email address or username, or register on
-`/register`. The access token is kept in memory only, so reloading the page signs
-you out. The subscription pages (`/list`, `/add`) redirect to `/login` while you
-are signed out. The "continue locally" mode is not available yet.
+Open http://localhost:5173 (or the address Vite prints). Vite forwards `/api`
+requests to Django at `localhost:8001`. No frontend environment file is required
+for the real API. If an existing `.env.local` enables mocks, set
+`VITE_USE_MOCK_REPOSITORIES=false` or remove that local override.
+Do not put account passwords into Vite environment variables.
 
-`VITE_*` values are accessible to browser code. Do not commit `.env` or
-`.env.local`. Production API routing needs its own setup.
+Sign in on `/login` or register on `/register`. The token is stored in memory;
+after reloading, sign in again.
 
-### 5. Verify the app manually
+## 5. Develop and apply changes
 
-Create a subscription through **Add**, then open **Subscriptions**. Confirm the
-name, price, currency symbol, and selected category icon. Reload the page to
-confirm the subscription was saved in the backend. A fresh account initially has
-no subscriptions; providers and categories are shared between authenticated users.
-
-### 6. Run automated checks
-
-Run these commands from `src/frontend`:
+- **Frontend source:** Vite reloads changes automatically.
+- **Python source:** the mounted source directory is watched by Django's reloader;
+  ordinary Python changes do not require an image rebuild.
+- **Backend dependencies:** rebuild with
+  `docker compose -f compose.dev.yml up -d --build --wait` after changing
+  `requirements.txt`.
+- **Model/schema changes:** create and apply migrations explicitly:
 
 ```sh
-npm run test:unit -- --run
-npm run build
-npm run test:e2e
-npm run test:e2e:mock
+docker compose -f compose.dev.yml exec backend python manage.py makemigrations
+docker compose -f compose.dev.yml exec backend python manage.py migrate
 ```
 
-- `test:unit` runs unit tests once.
-- `build` checks TypeScript and creates the production build.
-- `test:e2e` starts a preview server and runs Cypress with intercepted API responses.
-  Run `build` first.
-- `test:e2e:mock` starts Vite in mock mode and runs `cypress/mock` tests against
-  the app's in-memory repositories.
+Migration files are written to the mounted source directory and should be committed
+with the corresponding model changes. Startup also applies existing migrations.
 
-The integration test runs the REST auth repository and the subscription API
-against the running backend (step 2). It is skipped unless the base URL is set,
-and it creates a fresh user per run, so it can be repeated without resetting the
-database:
+Inspect backend logs from the root:
+
+```sh
+docker compose -f compose.dev.yml logs -f backend
+```
+
+## 6. Verify and run checks
+
+Create a subscription through **Add**, open **Subscriptions**, and check its price,
+currency and category. Reload, sign in again, and verify that it persists.
+
+From `src/frontend`:
+
+```sh
+npm run build
+npm run test:unit -- --run
+npm run test:e2e
+npm run test:e2e:mock
+npm run lint:check
+```
+
+The build includes TypeScript checks. The two Cypress suites use controlled API
+responses or in-memory repositories and start their own server on port 4173;
+run them sequentially. `lint:check` reports problems without modifying files;
+`npm run lint` is the optional auto-fixing variant.
+
+The opt-in auth integration suite requires the running Docker development backend.
+It creates a fresh account per run. In a separate frontend terminal, use:
+
+macOS/Linux:
 
 ```sh
 SG_INTEGRATION_API_URL=http://localhost:8001 npm run test:integration
 ```
 
-The two UI suites start and stop their own server on port 4173. Run them
-sequentially with that port free. Neither suite requires a running backend;
-manual testing against Django is a separate check.
+Windows PowerShell:
 
-For interactive Cypress tests against the development server:
-
-```sh
-npm run test:e2e:dev
+```powershell
+$env:SG_INTEGRATION_API_URL = "http://localhost:8001"
+npm run test:integration
+Remove-Item Env:SG_INTEGRATION_API_URL
 ```
 
-For linting:
+Backend checks run in the container, from the repository root:
 
 ```sh
-npm run lint
+docker compose -f compose.dev.yml exec backend python manage.py check
+docker compose -f compose.dev.yml exec backend python manage.py makemigrations --check --dry-run
+docker compose -f compose.dev.yml exec backend python manage.py test
 ```
 
-The lint command automatically fixes files where possible.
+## 7. Test the packaged application
 
-### 7. Optional frontend-only development
-
-Stop the existing Vite process with Ctrl+C, then run from `src/frontend`:
+From the repository root:
 
 ```sh
-npm run dev -- --mode mock
+docker compose up -d --build --wait
+docker compose exec backend python manage.py seed_local
 ```
 
-This uses `.env.mock` to select the in-memory repositories. No backend is
-required: sign in with the demo account `otto` / `passwort123`, or register a new
-in-memory account. Created subscriptions survive navigation within the app but reset on
-page reload.
+Open http://localhost:8080 and sign in or register. This builds Vue for Nginx
+and runs Django with Gunicorn. No local Node or Python installation is used.
+Backend source is packaged into the image in this mode; changes require rebuilding.
 
-### 8. Stop and restart
+The development project (`subscriptionguard-dev`) and integration project
+(`subscriptionguard-local`) use **separate database volumes**. Accounts and
+subscriptions are not shared. The two stacks can run alongside each other on
+their default ports. The old backend-only Compose files under `src/backend/django`
+are not needed for either workflow.
 
-Stop Vite with Ctrl+C. From `src/backend/django`, stop the backend containers:
+## 8. Stop, restart and reset
+
+Stop local Vite with Ctrl+C. Stop the development containers from the root:
 
 ```sh
-docker compose -f docker-compose.yml -f docker-compose.dev.yml down
+docker compose -f compose.dev.yml down
 ```
 
-This preserves database volumes. On subsequent starts, run from the same directory:
+Next time, run `docker compose -f compose.dev.yml up -d --wait` and start Vite with
+`npm run dev`. Database data persists between restarts. Add `--build` after switching
+branches or changing backend dependencies.
+
+Stop the full integration stack with `docker compose down`.
+
+To deliberately delete **development database data only**:
 
 ```sh
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+docker compose -f compose.dev.yml down -v
+docker compose -f compose.dev.yml up -d --wait
+docker compose -f compose.dev.yml exec backend python manage.py seed_local
 ```
 
-Then run `npm run dev` from `src/frontend`. Rebuild the backend with
-`up -d --build` after changing backend source or dependencies, since source is
-copied into the image rather than mounted for live reload. Run `npm ci` again
-when the frontend lockfile changes.
+The startup migration step recreates the schema. `docker compose down -v` without
+`-f compose.dev.yml` instead deletes the integration stack's database data.
 
-### Common startup problems
+## Troubleshooting
 
-- **Port already in use:** stop the conflicting process. PostgreSQL commonly
-  conflicts on 5432; UI test servers require 4173.
-- **Login fails or the subscription pages show an error:** verify the account
-  exists in this local database and sign in again. The access token expires after
-  an hour and is lost on reload; open `/login` to sign in again.
-- **Connection refused or 502:** check Docker is running and inspect the `web`,
-  `db`, and `nginx` logs with the same two Compose files.
+- **Port occupied:** change `DEV_API_PORT` if another process uses 8001. For a
+  non-default API port, also set `API_PROXY_TARGET` in the environment of the
+  terminal starting Vite, for example `http://localhost:8002`.
+- **API proxy fails:** inspect `docker compose -f compose.dev.yml ps` and
+  `docker compose -f compose.dev.yml logs backend migrate db`.
+- **Python changes do not reload:** check the edited files are in
+  `src/backend/django`, which is mounted into the development container. New
+  dependencies still require rebuilding the image.
+- **Login fails after switching setups:** development and integration use separate
+  databases. Seed or register in the environment you are currently testing.
+- **Forgot which setup is running:** always use `-f compose.dev.yml` for
+  development. Bare `docker compose` commands address the integration stack.
 
 ## Recommended IDE Setup
 

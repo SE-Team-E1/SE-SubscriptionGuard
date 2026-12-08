@@ -2,10 +2,6 @@
 include::../_includes/default-attributes.inc.adoc[]
 {authoren}
 {localdatetime}
-// Platzhalter für weitere Dokumenten-Attribute
-
-= 
-[Projektname]
 :toc:
 :toc-title: Inhalt
 :toclevels: 3
@@ -20,43 +16,47 @@ Dieses Dokument beschreibt das *Wie* und *Was*._
 
 ---
 
+NOTE: Lokale Entwicklung, Docker-Integration und grundlegende CI sind eingerichtet.
+Release-Veröffentlichung und VM-Deployment sind der geplante nächste Ausbau;
+Full-Stack-E2E-Tests und Recovery folgen separat.
+
 == Umgebungsübersicht
 
 Das System wird in mehreren Umgebungen betrieben, die unterschiedliche Zwecke haben.
-Jede Umgebung ist vollständig isoliert. Eine Änderung in einer Umgebung beeinflusst
-keine andere.
+Entwicklung und lokale Integration verwenden getrennte Datenbankvolumes.
+CI verwendet eine temporäre Testdatenbank und greift nicht auf die Demo-VM zu.
 
 [cols="1,1,2,1,1", options="header"]
 |===
 | Umgebung | URL | Zweck | Branch | Deployment
 
-| Lokal
-| http://localhost:8080
-| Entwicklung und manuelle Tests auf dem eigenen Rechner
+| Lokale Entwicklung
+| http://localhost:5173 (Frontend), http://localhost:8001 (API)
+| Vite lokal; Django-Entwicklungsserver mit gemountetem Quellcode und PostgreSQL in Docker
 | Beliebig
-| Manuell (Docker Compose)
+| Vite manuell, Backend und Datenbank über `compose.dev.yml`
+
+| Lokale Integration
+| http://localhost:8080
+| Paketierte Anwendung mit Nginx, Gunicorn und PostgreSQL manuell prüfen
+| Beliebig
+| Manuell (`compose.yml`)
 
 | CI
 | —
-| Automatische Qualitätsprüfung bei jedem Push
-| Alle Branches
-| Automatisch (GitHub Actions)
+| Automatische Qualitätsprüfung
+| Pull Requests und `main`
+| GitHub Actions; auch manuell ausführbar
 
-| Staging
-| [z. B. https://staging.example.com]
-| Integrationstest; Abnahme durch Product Owner vor Release
-| `main`
-| Automatisch nach Merge in `main`
-
-| Produktion
-| [z. B. https://example.com]
-| Live-System für Endnutzer:innen
-| `main` (getaggt)
-| Manuell mit Freigabe
+| Hochschuldemo
+| Hostname und HTTPS-Zertifikat noch zu klären
+| Vorführung auf der Universitäts-VM
+| Getesteter, getaggter Commit auf `main`
+| Manuell über Universitäts-VPN und SSH (geplant)
 |===
 
-NOTE: In der Hochschulumgebung entfällt oft eine separate Produktionsumgebung.
-In diesem Fall dient Staging gleichzeitig als Produktionsumgebung.
+NOTE: Eine separate gehostete Staging-Umgebung ist nicht vorgesehen.
+SSH-Zugang und Docker sind auf der Universitäts-VM bereits vorhanden.
 
 == Lokale Entwicklungsumgebung
 
@@ -74,16 +74,12 @@ Mal lokal zum Laufen bringen wollen.
 | https://docs.docker.com/get-docker/
 
 | Docker Compose
-| ≥ 2.0
+| V2
 | Wird mit Docker Desktop mitgeliefert
 
-| [z. B. Node.js]
-| [z. B. ≥ 20 LTS]
-| [z. B. https://nodejs.org — oder via `nvm`]
-
-| [z. B. Java JDK]
-| [z. B. ≥ 21]
-| [z. B. https://adoptium.net]
+| Node.js mit npm
+| 22
+| https://nodejs.org — optionaler Versionshinweis: `src/frontend/.nvmrc`
 
 | Git
 | Aktuell
@@ -92,35 +88,75 @@ Mal lokal zum Laufen bringen wollen.
 
 === System lokal starten
 
-[source,bash]
+Alle Compose-Befehle werden vom Repository-Root aus ausgeführt. Python 3.14 und
+PostgreSQL 16 laufen in Containern; eine lokale Python-Installation ist nicht nötig.
+Die lokalen Standardwerte funktionieren ohne `.env`. Optionale Overrides stehen
+in der Root-`.env.example`; bei Bedarf als `.env` kopieren, vorhandene Werte behalten.
+
+[source,shell]
 ----
-# 1. Repository klonen
-git clone [Repository-URL]
-cd [projektname]
+git clone https://github.com/SE-Team-E1/SE-SubscriptionGuard.git
+cd SE-SubscriptionGuard
 
-# 2. Umgebungsvariablen konfigurieren
-cp .env.example .env
-# .env mit einem Editor öffnen und ggf. anpassen
+# Entwicklungsbackend und Datenbank starten; Migrationen laufen vor Django
+docker compose -f compose.dev.yml up -d --build --wait
 
-# 3. Alle Dienste starten
-docker compose up --build
-
-# 4. Prüfen, ob alles läuft
-# Frontend:  http://localhost:3000
-# Backend:   http://localhost:8080
-# API-Docs:  http://localhost:8080/swagger-ui
+# Optional: Testkonten und Beispieldaten anlegen
+docker compose -f compose.dev.yml exec backend python manage.py seed_local
 ----
+
+In einem zweiten Terminal im Verzeichnis `src/frontend`:
+
+[source,shell]
+----
+node --version  # Node.js 22 verwenden
+npm ci         # Erste Einrichtung und nach Abhängigkeitsänderungen
+npm run dev
+----
+
+Vite leitet `/api` an Django auf Port 8001 weiter. Die Anmeldung erfolgt über
+`/login`; alternativ auf `/register` ein Konto anlegen. Der Seed erzeugt `demo`
+und `other-demo` mit `local-demo-password`. Nach einem Neuladen erneut anmelden.
+
+Vite und Django laden Quellcodeänderungen automatisch nach. Backend-Abhängigkeiten
+erfordern einen Neubau mit `--build`; neue Modelländerungen explizit migrieren:
+
+[source,shell]
+----
+docker compose -f compose.dev.yml exec backend python manage.py makemigrations
+docker compose -f compose.dev.yml exec backend python manage.py migrate
+----
+
+Für einen optionalen manuellen Test der paketierten Anwendung:
+
+[source,shell]
+----
+docker compose up -d --build --wait
+docker compose exec backend python manage.py seed_local
+----
+
+Dieser separate Stack ist unter http://localhost:8080 erreichbar und hat eine
+eigene Datenbank. Beide Compose-Dateien werden einzeln verwendet, nicht kombiniert.
+Weitere Schritte und Fehlerhilfe: link:../../local_build_guide.md[Lokale Setup-Anleitung].
 
 === System stoppen und aufräumen
 
-[source,bash]
+Vite mit Ctrl+C stoppen. Die jeweiligen Container vom Root aus:
+
+[source,shell]
 ----
-# Dienste stoppen (Daten bleiben erhalten)
+# Entwicklung stoppen (Daten bleiben erhalten)
+docker compose -f compose.dev.yml down
+
+# Integrationsstack stoppen (Daten bleiben erhalten)
 docker compose down
 
-# Dienste stoppen und Volumes löschen (Datenbank wird geleert)
-docker compose down -v
+# Entwicklung vollständig zurücksetzen (deren Datenbank wird geleert)
+docker compose -f compose.dev.yml down -v
 ----
+
+`docker compose down -v` ohne zusätzliche Dateiangabe leert stattdessen die
+Integrationsdatenbank. Nach dem Reset erneut starten und bei Bedarf seeden.
 
 === Häufige Probleme beim lokalen Start
 
@@ -129,17 +165,17 @@ docker compose down -v
 | Problem | Lösung
 
 | Port bereits belegt (`address already in use`)
-| `docker compose down` ausführen oder belegten Port prüfen:
-  `lsof -i :8080` (macOS/Linux) bzw. `netstat -ano` (Windows)
+| Belegung von 5173 (Vite), 8001 (Entwicklungs-API) oder 8080 (Integration) prüfen.
+  Bei anderem `DEV_API_PORT` auch Vites `API_PROXY_TARGET` passend setzen.
 
 | Datenbank-Container startet nicht
-| Volumes löschen und neu starten: `docker compose down -v && docker compose up`
+| Status und Logs mit `docker compose -f compose.dev.yml ps` beziehungsweise `logs db` prüfen; Daten nur bewusst zurücksetzen.
 
 | Umgebungsvariablen fehlen
-| Prüfen ob `.env`-Datei vorhanden ist; Beispielwerte in `.env.example` ansehen
+| Lokale Overrides mit der Root-`.env.example` abgleichen; Compose setzt die benötigten Backend-Werte.
 
-| [Weiteres Problem]
-| [Lösung]
+| Login nach Wechsel zwischen Entwicklung und Integration schlägt fehl
+| Die Datenbanken sind getrennt. Im jeweiligen Setup registrieren oder `seed_local` ausführen.
 |===
 
 
@@ -154,82 +190,89 @@ existieren, wie sie konfiguriert werden, und wie sie zusammenarbeiten.
 |===
 | Service | Image | Zweck | Port (intern → extern)
 
-| [z. B. frontend]
-| [z. B. node:20-alpine (Build-Image)]
-| React-Anwendung — wird als statische Dateien gebaut und über nginx ausgeliefert
-| 80 → 3000
-
-| [z. B. backend]
-| [z. B. eclipse-temurin:21-jre-alpine]
-| Spring Boot REST-API
+| frontend (nur Integration)
+| `node:22-alpine` (Build), `nginx:1.27-alpine` (Laufzeit)
+| Statischer Vue-Build; Vite läuft bei Entwicklung lokal
 | 8080 → 8080
 
-| [z. B. db]
-| [z. B. postgres:15-alpine]
-| PostgreSQL-Datenbank
-| 5432 → 5432
+| backend
+| Lokaler Build auf `python:3.14-slim`
+| Django-Entwicklungsserver mit Source-Mount (Entwicklung), Gunicorn (Integration)
+| 8000 → 8001 (Entwicklung); nur intern bei Integration
 
-| [z. B. mailhog]
-| [z. B. mailhog/mailhog]
-| E-Mail-Testserver (nur lokal); fängt alle ausgehenden E-Mails ab
-| 1025 (SMTP), 8025 (UI) → 8025
+| db
+| `postgres:16-alpine`
+| PostgreSQL mit persistentem Volume; getrennt je Compose-Projekt
+| 5432, nur intern
+
+| migrate
+| Dasselbe Image wie backend
+| Einmaliger Migrationslauf nach Datenbankbereitschaft und vor Backend-Start
+| —
 |===
 
 === Umgebungsvariablen
 
-Alle Konfiguration erfolgt über Umgebungsvariablen und *nicht* über feste Werte
-im Code. Eine vollständige Liste mit Beispielwerten befindet sich in `.env.example`.
+Compose setzt die benötigten lokalen Einstellungen über Umgebungsvariablen.
+Optionale Overrides stehen in der Root-`.env.example`; eine separate Backend-`.env`
+ist für diese Abläufe nicht nötig. Die Vorgabewerte sind ausschließlich lokal zu verwenden.
 
 [cols="1,1,2,1", options="header"]
 |===
 | Variable | Beispielwert | Beschreibung | Pflicht
 
-| `DATABASE_URL`
-| `jdbc:postgresql://db:5432/projektname`
-| Verbindungs-URL zur Datenbank
+| `SECRET_KEY`
+| Lokaler Beispielwert in `.env.example`
+| Django-Schlüssel; für die VM einen eigenen geheimen Wert verwenden
+| Lokal vorbelegt
+
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`
+| Lokale Beispielwerte in `.env.example`
+| Datenbankname und Zugangsdaten, für db und backend identisch
+| Lokal vorbelegt
+
+| `USE_POSTGRESQL`, `DB_HOST`, `DB_PORT`
+| `true`, `db`, `5432`
+| Von Compose gesetzte Datenbankverbindung
 | Ja
 
-| `DATABASE_USER`
-| `projektname`
-| Datenbankbenutzername
-| Ja
+| `DEBUG`
+| `true` (Entwicklung), `false` (Integration)
+| Django-Debugmodus
+| Von Compose gesetzt
 
-| `DATABASE_PASSWORD`
-| `[sicheres Passwort]`
-| Datenbankpasswort — nie im Repository speichern
-| Ja
+| `APP_PORT`, `DEV_API_PORT`
+| `8080`, `8001`
+| Host-Ports für Integrationsfrontend und Entwicklungs-API
+| Nein
 
-| `JWT_SECRET`
-| `[min. 32 Zeichen]`
-| Geheimnis für JWT-Token-Signierung
-| Ja
+| `LOCAL_TEST_DATA`
+| `true` ausschließlich lokal
+| Erlaubt den expliziten Seed-Befehl
+| Für Seeding
 
-| `SMTP_HOST`
-| `mailhog` (lokal) / `smtp.example.com` (prod)
-| E-Mail-Serveradresse
-| Ja
-
-| `LOG_LEVEL`
-| `INFO`
-| Log-Level: DEBUG / INFO / WARN / ERROR
-| Nein (Standard: INFO)
-
-| [Weitere Variable]
-| [Beispielwert]
-| [Beschreibung]
-| [Ja / Nein]
+| `API_PROXY_TARGET`
+| Standard: `http://localhost:8001`
+| Optionales Proxy-Ziel in der Prozessumgebung des lokal laufenden Vite
+| Nein
 |===
 
 IMPORTANT: Produktions-Secrets (Passwörter, API-Keys, JWT-Secrets) werden *nie*
-im Repository gespeichert — auch nicht in `.env`-Dateien. Sie werden ausschließlich
-als CI/CD-Secrets oder über einen Secret-Manager verwaltet.
+im Repository gespeichert. VM-Secrets werden außerhalb von Git bereitgestellt;
+Registry-Zugangsdaten für die Pipeline werden als CI/CD-Secrets verwaltet.
 
 ---
 
 == CI/CD-Pipeline
 
-Die Pipeline automatisiert Qualitätsprüfung und Deployment. Sie stellt sicher,
-dass kein Code in `main` gelangt, der Tests bricht oder Qualitätsstandards verletzt.
+Die Pipeline prüft das durch Tests abgedeckte Verhalten vor Regressionen.
+Sie läuft bei Pull Requests, Pushes auf `main` und manueller Ausführung.
+Erforderliche Statuschecks müssen zusätzlich in GitHub-Branchregeln aktiviert werden.
+
+`main` ist der gemeinsame Integrationsbranch. Unabhängige, rückwärtskompatible
+Änderungen gelangen direkt per PR nach `main`. Änderungen, die nicht sicher einzeln
+landen können, werden auf einem Feature-Integrationsbranch zusammengeführt und
+getestet. Ein Merge nach `main` löst kein Deployment aus.
 
 === Pipeline-Schritte im Detail
 
@@ -238,112 +281,134 @@ dass kein Code in `main` gelangt, der Tests bricht oder Qualitätsstandards verl
 | Schritt | Beschreibung | Schlägt fehl bei | Ausgeführt bei
 
 | Linting
-| Code-Stil und statische Analyse prüfen
-| Stilfehler oder Warnungen über Schwellwert
-| Jedem Push
+| `npm run lint:check`: Oxlint und ESLint ohne automatische Korrekturen
+| Lint-Fehlern
+| PRs, Pushes auf `main`, manuell
 
-| Unit-Tests
-| Alle Unit-Tests ausführen
-| Fehlschlagende Tests
-| Jedem Push
+| Frontend-Build
+| `npm run build`: TypeScript-Prüfung und Vite-Build
+| Typ- oder Build-Fehlern
+| PRs, Pushes auf `main`, manuell
 
-| Integrationstests
-| Tests gegen echte Datenbank (Testcontainers)
-| Fehlschlagende Tests
-| Jedem Push
+| Unit- und Backend-Tests
+| Vitest-Tests und Django-Tests gegen einen temporären PostgreSQL-Service
+| Fehlschlagenden Tests
+| PRs, Pushes auf `main`, manuell
+
+| Frontend-Browsertests
+| Bestehende Cypress-Suites mit abgefangenen API-Antworten beziehungsweise In-Memory-Repositories
+| Fehlschlagenden Tests
+| PRs, Pushes auf `main`, manuell
+
+| Migrationsprüfung
+| Django-Systemchecks und Prüfung auf fehlende Migrationen
+| Fehlenden Migrationen oder Systemfehlern
+| PRs, Pushes auf `main`, manuell
+
+| Full-Stack-E2E-Tests (geplant)
+| Kritische Abläufe gegen Frontend, Django und PostgreSQL; eigener Folge-PR
+| Fehlschlagenden Tests
+| Künftig bei PRs, auf `main` und vor Releases
 
 | Abdeckungsprüfung
-| Testabdeckung messen und mit Mindestwert vergleichen
-| Unterschreitung des Mindestwerts (siehe Testkonzept)
-| Jedem Push
+| Noch nicht eingerichtet; Mindestwert offen
+| —
+| Nicht aktiviert
 
 | Image-Build
-| Docker-Images für alle Services bauen
-| Build-Fehler
-| Jedem Push auf `main` und PRs
+| Compose-Konfigurationen validieren und Anwendungsimages bauen, ohne Veröffentlichung
+| Konfigurations- oder Build-Fehlern
+| PRs, Pushes auf `main`, manuell
 
-| Staging-Deployment
-| Neue Images auf Staging-Umgebung ausrollen
-| Deployment-Fehler oder fehlschlagende Smoke Tests
-| Merge in `main`
-
-| Produktions-Deployment
-| Neues Release auf Produktion ausrollen
-| Deployment-Fehler oder fehlschlagende Smoke Tests
-| Manuell nach Tag-Erstellung
+| Release und Deployment (geplant)
+| Versionierte Images veröffentlichen, anschließend manuell auf der VM ausrollen
+| Build-, Veröffentlichungs- oder Deployment-Fehlern
+| Nach Tag-Erstellung; Deployment über VPN und SSH
 |===
+
+NOTE: Bestehende Lint-Verstöße werden separat bereinigt; die Regeln werden nicht
+abgeschwächt. Die vorhandenen Cypress-Suites ersetzen keine Tests gegen den echten
+Stack. Die neue opt-in Auth-Integrationssuite ist ebenfalls noch nicht in CI eingebunden.
 
 === Pipeline-Konfiguration
 
-Die vollständige Pipeline-Konfiguration befindet sich in:
+Die Pipeline-Konfiguration befindet sich in:
 
 [source]
 ----
 .github/workflows/
-├── ci.yml          ← Qualitätsprüfung (bei jedem Push)
-└── deploy.yml      ← Deployment (Staging & Produktion)
+├── ci.yml           ← PR-/main-Prüfungen und manuelle Ausführung
+└── docker-image.yml ← bestehender Release-Ansatz; noch anzupassen
 ----
 
+
+`ci.yml` enthält vier unabhängige Jobs: Frontend-Lint, Frontend-Build und Tests,
+Django-Prüfungen und Tests, Docker-Builds. Ältere Läufe desselben PRs oder Branches
+werden abgebrochen. Bei Fehlern werden vorhandene Cypress-Screenshots und Videos
+für sieben Tage gespeichert. VM-Zugang und VM-Secrets werden in dieser CI nicht verwendet.
 
 == Deployment-Ablauf
 
-=== Deployment auf Staging (automatisch)
+=== Staging und Integration
 
-Jeder Merge in `main` löst automatisch ein Deployment auf Staging aus.
-Kein manueller Eingriff erforderlich.
-
-. Pipeline baut neue Docker Images
-. Images werden in die Container-Registry gepusht
-. Staging-Umgebung zieht die neuen Images
-. Smoke Tests werden automatisch ausgeführt
-. Team wird bei Erfolg oder Fehler benachrichtigt
+Ein automatisches Staging-Deployment ist nicht vorgesehen. Die Integration erfolgt
+über `main` beziehungsweise Feature-Integrationsbranches; der Docker-Integrationsstack
+steht für optionale manuelle Tests zur Verfügung. Automatisierte Full-Stack-Prüfungen
+in PR-CI sollen diese künftig ergänzen.
 
 === Release und Deployment auf Produktion (manuell)
 
-[source,bash]
+Geplant ist eine Hochschuldemo auf der nur über VPN erreichbaren Universitäts-VM.
+Jedes Teammitglied kann einen getesteten Commit auf `main` für ein Release auswählen.
+Image-Veröffentlichung und Deployment-Skript müssen dafür noch vervollständigt werden.
+
+. Den exakt getesteten Commit mit einer Version markieren, auch wenn `main` bereits weiter ist.
+. CI soll den Commit prüfen und versionierte Frontend- und Backend-Images in GHCR veröffentlichen.
+. Über Universitäts-VPN und SSH mit der VM verbinden.
+. Gewählte Images mit einem wiederholbaren Deployment-Skript laden, Migrationen ausführen und Services starten.
+. Smoke Tests ausführen. Ein kurzer Wartungszeitraum ist akzeptabel.
+
+[source,shell]
 ----
-# 1. Sicherstellen, dass main aktuell und stabil ist
-git checkout main
-git pull
-
-# 2. Release-Tag erstellen (Semantic Versioning)
-git tag v1.2.0
-git push --tags
-
-# 3. In GitHub Actions: Produktions-Deployment manuell freigeben
-# → GitHub → Actions → deploy.yml → "Run workflow" → Version bestätigen
+# Beispiel für die spätere Release-Auswahl: COMMIT_SHA durch den getesteten Commit ersetzen
+git tag v1.2.0 COMMIT_SHA
+git push origin v1.2.0
 ----
 
-NOTE: Wir verwenden _Semantic Versioning_ mit dem Schema MAJOR.MINOR.PATCH: 
+Hostname, HTTPS-Zertifikat (Universität oder selbstsigniert), Registry-Zugriff und
+konkrete Deployment-Befehle sind noch zu klären.
+
+NOTE: Vorgesehen ist _Semantic Versioning_ mit dem Schema MAJOR.MINOR.PATCH:
 MAJOR bei inkompatiblen Änderungen,
 MINOR bei neuen Features (abwärtskompatibel),
 PATCH bei Bugfixes.
 
 === Smoke Tests nach Deployment
 
-Nach jedem Deployment werden folgende Prüfungen ausgeführt:
+Nach jedem Deployment sind folgende Prüfungen vorgesehen:
 
 [cols="2,2", options="header"]
 |===
 | Prüfung | Erwartetes Ergebnis
 
-| `GET /actuator/health` (Backend)
-| HTTP 200, Status `UP`
+| API-Erreichbarkeit, z. B. `GET /api/schema/swagger/`
+| HTTP 200; eigener Health-Endpunkt noch offen
 
 | Startseite laden (Frontend)
-| HTTP 200, Ladezeit < 3 s
+| HTTP 200
 
 | Login-Flow
 | Erfolgreicher Login mit Testnutzer möglich
 
-| [Kernfunktion prüfen]
-| [Erwartetes Ergebnis]
+| Abonnement anlegen und nach erneutem Login laden
+| Daten bleiben gespeichert und sind dem richtigen Nutzer zugeordnet
 |===
 
 == Rollback
 
-Ein Rollback ist notwendig, wenn ein Deployment kritische Fehler in der
-Produktionsumgebung verursacht. Schnelles Handeln minimiert die Auswirkungen.
+Ein Rollback wird bei kritischen Fehlern nach einem Deployment benötigt.
+Backup- und Recovery-Werkzeuge sind eine spätere Ausbaustufe und kein Blocker
+für die erste Umsetzung. Der folgende Ablauf ist geplant.
 
 === Wann wird ein Rollback durchgeführt?
 
@@ -353,24 +418,15 @@ Produktionsumgebung verursacht. Schnelles Handeln minimiert die Auswirkungen.
 
 === Rollback-Ablauf
 
-. *Entscheidung treffen* — Tech Lead oder Product Owner entscheiden über Rollback
-. *Stakeholder informieren* — Team und relevante Stakeholder benachrichtigen
-. *Rollback ausführen* (eine von zwei Optionen):
+. Vor dem Deployment PostgreSQL sichern und bisherige Image-Versionen festhalten.
+. Das Team entscheidet bei Fehlern über den Rollback und informiert die Beteiligten.
+. Vorherige Images wiederherstellen, sofern das Datenbankschema kompatibel bleibt.
+  Andernfalls zusätzlich die Datenbanksicherung wiederherstellen; Änderungen seit
+  der Sicherung gehen dabei verloren.
+. Smoke Tests ausführen und die Ursache untersuchen.
+. Nachbereitung im Ticket oder als Kommentar im ADR dokumentieren.
 
-[source,bash]
-----
-# Option A: Letztes stabiles Tag erneut deployen
-# → GitHub → Actions → deploy.yml → Version des letzten stabilen Tags eingeben
-
-# Option B: Manuell das vorherige Image aktivieren
-docker compose pull [service]:[vorherige-version]
-docker compose up -d [service]
-----
-
-[start=4]
-. *Smoke Tests ausführen* — sicherstellen dass das System wieder stabil ist
-. *Ursache analysieren* — was hat das Problem verursacht?
-. *Nachbereitung dokumentieren* — im Ticket oder als Kommentar im ADR
+Konkrete Befehle und die Überprüfung der Wiederherstellung folgen mit der Umsetzung.
 
 == Monitoring & Logging
 
@@ -381,19 +437,19 @@ Fehler diagnostiziert werden können.
 
 [cols="1,2,1", options="header"]
 |===
-| Endpunkt | Beschreibung | Erwartet
+| Prüfung | Beschreibung | Erwartet
 
-| `GET /actuator/health`
-| Gesamtstatus des Systems inkl. Datenbankverbindung
-| HTTP 200, `{"status": "UP"}`
+| `pg_isready`
+| Compose prüft die Bereitschaft von PostgreSQL vor den Migrationen
+| Datenbank akzeptiert Verbindungen
 
-| `GET /actuator/info`
-| Version und Build-Informationen
-| HTTP 200
+| TCP-Verbindung zu Port 8000
+| Compose prüft, ob der Backend-Prozess Verbindungen annimmt
+| Port erreichbar; kein vollständiger Funktionstest
 
-| [Weiterer Endpunkt]
-| [Beschreibung]
-| [Erwartetes Ergebnis]
+| HTTP-Abruf der Frontend-Startseite (Integration)
+| Compose prüft Nginx; Vite läuft in Entwicklung lokal
+| Erfolgreiche HTTP-Antwort
 |===
 
 === Logs
@@ -403,13 +459,13 @@ Fehler diagnostiziert werden können.
 | Aspekt | Beschreibung
 
 | Log-Format
-| Strukturiertes JSON-Logging; enthält Zeitstempel, Level, Service, Message
+| Aktuell Prozessausgaben auf stdout/stderr; strukturiertes Format noch offen
 
 | Log-Zugriff (lokal)
-| `docker compose logs -f [service]`
+| `docker compose -f compose.dev.yml logs -f backend` (Entwicklung); ohne `-f compose.dev.yml` für Integration. Vite-Ausgaben stehen im lokalen Terminal.
 
-| Log-Zugriff (Staging/Prod)
-| [z. B. `ssh user@server` → `journalctl -u [service]` oder Logging-Dashboard-URL]
+| Log-Zugriff (Demo-VM, geplant)
+| Über Universitäts-VPN und SSH auf die Containerlogs zugreifen
 
 | Was geloggt wird
 | Alle Fehler (ERROR), Warnungen (WARN), wichtige Geschäftsereignisse (INFO)
