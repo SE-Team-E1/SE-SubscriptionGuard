@@ -118,9 +118,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
-      - name: Validate integration and development configuration
+      - name: Validate integration and backend development configuration
         run: |
           docker compose -f compose.yml config --quiet
-          docker compose -f compose.yml -f compose.dev.yml config --quiet
+          docker compose -f compose.dev.yml config --quiet
       - name: Build application images without publishing
         run: docker compose -f compose.yml build
