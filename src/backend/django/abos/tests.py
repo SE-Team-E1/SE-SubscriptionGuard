@@ -1,6 +1,6 @@
 from django.test import TestCase
 from django.contrib.auth import get_user_model
-from rest_framework.test import APIRequestFactory, force_authenticate
+from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 from rest_framework.renderers import JSONRenderer
 from rest_framework import status
 from unittest.mock import patch
@@ -210,3 +210,64 @@ class SubscriptionSerializerTest(TestCase):
         self.assertTrue(serializer.is_valid(), serializer.errors)
         updated = serializer.save()
         self.assertEqual(updated.user, self.user)  # user bleibt gleich
+
+
+class SubscriptionCountApiTest(TestCase):
+
+    url = "/api/subscriptions/count/"
+
+    def setUp(self):
+        self.user_a = User.objects.create_user(username="user-a", password="testpass")
+        self.user_b = User.objects.create_user(username="user-b", password="testpass")
+        self.provider = Provider.objects.create(id="provider-1", name="Netflix")
+        self.client = APIClient()
+
+    def _create_subscriptions(self, user, amount):
+        for index in range(amount):
+            Subscription.objects.create(
+                id=f"{user.username}-sub-{index}",
+                createdAt="2024-01-01T00:00:00Z",
+                name="Abo",
+                providerId=self.provider,
+                price=9.99,
+                price_currency="EUR",
+                renewal_amount=1,
+                renewal_unit="months",
+                bookingDate="2024-01-15",
+                user=user,
+            )
+
+    def test_count_only_includes_subscriptions_of_logged_in_user(self):
+        # Arrange
+        self._create_subscriptions(self.user_a, 2)
+        self._create_subscriptions(self.user_b, 5)
+        self.client.force_authenticate(user=self.user_a)
+
+        # Act
+        response = self.client.get(self.url)
+
+        # Assert
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json(), {"count": 2})
+
+    def test_count_requires_authentication(self):
+        # Arrange: client is not authenticated
+        self._create_subscriptions(self.user_a, 2)
+
+        # Act
+        response = self.client.get(self.url)
+
+        # Assert
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_count_is_zero_for_user_without_subscriptions(self):
+        # Arrange
+        self._create_subscriptions(self.user_b, 5)
+        self.client.force_authenticate(user=self.user_a)
+
+        # Act
+        response = self.client.get(self.url)
+
+        # Assert
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json(), {"count": 0})
