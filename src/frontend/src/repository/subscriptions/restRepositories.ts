@@ -5,7 +5,7 @@ import {
 import type { RestSubscriptionDTO } from "./dto/subscriptionDto";
 import type { RestCategoryDTO } from "./dto/categoryDto";
 import type { RestProviderDTO } from "./dto/providerDto";
-import { parseRestSubscriptionDTO, parseRestSubscriptionDTOs, parseRestCategoryDTO, parseRestCategoryDTOs, parseRestProviderDTO, parseRestProviderDTOs } from "./restDtoValidation.ts";
+import { parseRestSubscriptionDTO, parseRestSubscriptionDTOs, parseRestSubscriptionCountDTO, parseRestCategoryDTO, parseRestCategoryDTOs, parseRestProviderDTO, parseRestProviderDTOs } from "./restDtoValidation.ts";
 
 export type { RestSubscriptionDTO } from "./dto/subscriptionDto";
 export type { RestCategoryDTO } from "./dto/categoryDto";
@@ -42,6 +42,20 @@ export class RestSubscriptionRepository implements SubscriptionRepository {
 
     } catch (error) {
       throw new Error(`Could not fetch subscriptions`, {cause: error});
+    }
+  }
+
+  async count(): Promise<number> {
+    try {
+      const response = await authorizedFetch(this.getAccessToken, "/api/subscriptions/count/?format=json");
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+
+      const jsonResponse: unknown = await response.json();
+      return parseRestSubscriptionCountDTO(jsonResponse).count;
+    } catch (error) {
+      throw new Error(`Could not count subscriptions`, { cause: error });
     }
   }
 

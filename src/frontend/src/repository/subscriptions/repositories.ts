@@ -4,6 +4,7 @@ import type { RestSubscriptionDTO } from "./dto/subscriptionDto";
 
 export interface SubscriptionRepository {
   findAll(): Promise<RestSubscriptionDTO[]>;
+  count(): Promise<number>;
   insert(newSubscription: RestSubscriptionDTO): Promise<RestSubscriptionDTO>;
   update(subscription: RestSubscriptionDTO): Promise<RestSubscriptionDTO>;
 }
