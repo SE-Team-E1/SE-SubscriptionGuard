@@ -112,4 +112,20 @@ describe('REST subscription repositories', () => {
     expect(error).toBeInstanceOf(Error)
     expect((error as Error).cause).toBeInstanceOf(Error)
   })
+
+  test.each([{ count: '3' }, {}])(
+    'count fails with a cause on a malformed body %o',
+    async (body) => {
+      // Arrange
+      fetchMock.mockImplementation(() => Promise.resolve(jsonResponse(200, body)))
+      const repo = new RestSubscriptionRepository(() => ACCESS_TOKEN)
+
+      // Act
+      const error: unknown = await repo.count().catch((e: unknown) => e)
+
+      // Assert
+      expect(error).toBeInstanceOf(Error)
+      expect((error as Error).cause).toBeInstanceOf(Error)
+    },
+  )
 })
