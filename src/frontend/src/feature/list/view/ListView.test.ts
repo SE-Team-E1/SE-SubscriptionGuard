@@ -162,4 +162,22 @@ describe('ListView subscription count', () => {
     expect(wrapper.text()).not.toMatch(COUNT_TEXT)
     expect(wrapper.text()).not.toContain('Abo')
   })
+
+  test.each([
+    [0, '0 Abos'],
+    [1, '1 Abo'],
+    [2, '2 Abos'],
+  ])('uses singular and plural for a count of %i', async (count, expected) => {
+    // Arrange
+    const repositories = createRepositories(1)
+    vi.spyOn(repositories.subscriptionRepository, 'count').mockResolvedValue(count)
+
+    // Act
+    const wrapper = await mountListView(repositories)
+    await flushPromises()
+
+    // Assert
+    expect(wrapper.text()).toContain(expected)
+    expect(wrapper.text()).not.toContain('1 Abos')
+  })
 })
