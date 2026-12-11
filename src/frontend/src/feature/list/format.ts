@@ -1,3 +1,3 @@
 export function formatSubscriptionCount(count: number): string {
-  return `${count} Abos`
+  return count === 1 ? `${count} Abo` : `${count} Abos`
 }
