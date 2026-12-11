@@ -20,6 +20,10 @@ export class MockedSubscriptionRepository implements SubscriptionRepository {
     return Promise.resolve([...this.subscriptions]);
   }
 
+  count(): Promise<number> {
+    return Promise.resolve(this.subscriptions.length);
+  }
+
   insert(subscription: RestSubscriptionDTO): Promise<RestSubscriptionDTO> {
     this.subscriptions.push(subscription);
     return Promise.resolve(subscription);
