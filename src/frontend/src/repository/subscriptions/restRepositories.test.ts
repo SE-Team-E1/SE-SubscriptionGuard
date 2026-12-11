@@ -84,4 +84,32 @@ describe('REST subscription repositories', () => {
     expect((error as Error).cause).toBeInstanceOf(Error)
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
+
+  test('count reads the number from the count endpoint with the bearer token', async () => {
+    // Arrange
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse(200, { count: 3 })))
+    const repo = new RestSubscriptionRepository(() => ACCESS_TOKEN)
+
+    // Act
+    const count = await repo.count()
+
+    // Assert
+    expect(count).toBe(3)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(requestOf(0).url).toContain('/api/subscriptions/count/')
+    expect(requestOf(0).headers.get('Authorization')).toBe(`Bearer ${ACCESS_TOKEN}`)
+  })
+
+  test('count fails with a cause on a non-ok response', async () => {
+    // Arrange
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse(500, { detail: 'boom' })))
+    const repo = new RestSubscriptionRepository(() => ACCESS_TOKEN)
+
+    // Act
+    const error: unknown = await repo.count().catch((e: unknown) => e)
+
+    // Assert
+    expect(error).toBeInstanceOf(Error)
+    expect((error as Error).cause).toBeInstanceOf(Error)
+  })
 })
