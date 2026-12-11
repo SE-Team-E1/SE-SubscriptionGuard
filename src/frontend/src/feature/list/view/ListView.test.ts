@@ -130,6 +130,7 @@ describe('ListView subscription count', () => {
     // Assert
     expect(wrapper.text()).toContain('Loading subscriptions')
     expect(wrapper.text()).not.toMatch(COUNT_TEXT)
+    expect(wrapper.text()).not.toContain('Abo')
   })
 
   test('shows no count when the list fails to load', async () => {
@@ -144,6 +145,7 @@ describe('ListView subscription count', () => {
     // Assert
     expect(wrapper.text()).toContain('Subscriptions couldn’t be loaded')
     expect(wrapper.text()).not.toMatch(COUNT_TEXT)
+    expect(wrapper.text()).not.toContain('Abo')
   })
 
   test('shows the list but no count when only the count request fails', async () => {
@@ -158,5 +160,6 @@ describe('ListView subscription count', () => {
     // Assert
     expect(wrapper.text()).toContain('Subscription 0')
     expect(wrapper.text()).not.toMatch(COUNT_TEXT)
+    expect(wrapper.text()).not.toContain('Abo')
   })
 })
