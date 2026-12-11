@@ -5,13 +5,17 @@ import type {
 } from "../../../repository/subscriptions/repositories.ts";
 import type {Subscription} from "@/domain/subscriptionModel.ts";
 import {ListSubscriptionService, type SubscriptionListIssue} from "@/feature/list/services/listSubscriptionService";
+import {CountSubscriptionsService} from "@/feature/list/services/countSubscriptionsService";
 
 function useListSubscriptionService() {
   const subRepo: SubscriptionRepository = inject("subscriptionRepository") as SubscriptionRepository;
   const catRepo: CategoryRepository = inject("categoryRepository") as CategoryRepository;
   const providerRepo: ProviderRepository = inject("providerRepository") as ProviderRepository;
 
-  return {service: new ListSubscriptionService(subRepo, catRepo, providerRepo)};
+  return {
+    service: new ListSubscriptionService(subRepo, catRepo, providerRepo),
+    countService: new CountSubscriptionsService(subRepo),
+  };
 }
 
 export default function useSubscriptionList() {
@@ -21,23 +25,29 @@ export default function useSubscriptionList() {
   const categoryLoadFailed = computed(() => subscriptionLoadIssues.value.some(issue => issue.reason === 'category-load-failed'));
   const isLoading = ref(false);
   const hasListLoadError = ref(false);
-  const {service} = useListSubscriptionService();
+  const subscriptionCount = ref<number | null>(null);
+  const {service, countService} = useListSubscriptionService();
 
   const loadList = async() => {
     isLoading.value = true;
     hasListLoadError.value = false;
     subscriptionLoadIssues.value = [];
-    try {
-      const result = await service.execute();
-      list.value = result.subscriptions;
-      subscriptionLoadIssues.value = result.subscriptionLoadIssues;
-    } catch {
+    subscriptionCount.value = null;
+    // The count is optional: if only the count fails, the list is still shown without it.
+    const [listResult, countResult] = await Promise.allSettled([
+      service.execute(),
+      countService.execute(),
+    ]);
+    if (listResult.status === 'fulfilled') {
+      list.value = listResult.value.subscriptions;
+      subscriptionLoadIssues.value = listResult.value.subscriptionLoadIssues;
+      subscriptionCount.value = countResult.status === 'fulfilled' ? countResult.value : null;
+    } else {
       list.value = [];
       hasListLoadError.value = true;
-    } finally {
-      isLoading.value = false;
     }
+    isLoading.value = false;
   }
 
-  return {list, subscriptionLoadIssues, providerLoadFailed, categoryLoadFailed, isLoading, hasListLoadError, loadList};
+  return {list, subscriptionCount, subscriptionLoadIssues, providerLoadFailed, categoryLoadFailed, isLoading, hasListLoadError, loadList};
 }
