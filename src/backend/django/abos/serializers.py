@@ -24,6 +24,10 @@ class CategorySerializer(serializers.ModelSerializer):
     fields = ["id", "name", "icon"]
 
 class SubscriptionSerializer(serializers.ModelSerializer):
+  # Werden beim Anlegen vom Client gesetzt und dürfen danach nicht mehr geändert werden.
+  # Eine geänderte id würde beim Speichern eine Kopie mit neuem Primärschlüssel anlegen.
+  IMMUTABLE_FIELDS = ("id", "createdAt")
+
   price = PriceSerializer()
   renewal = RenewalSerializer()
   categoriesId = serializers.PrimaryKeyRelatedField(
@@ -53,6 +57,21 @@ class SubscriptionSerializer(serializers.ModelSerializer):
       "bookingDate",
     ]
 
+  def validate(self, attrs):
+    attrs = super().validate(attrs)
+    if self.instance is None:
+      return attrs
+
+    # Bei PUT/PATCH sind id und createdAt nur mit dem gespeicherten Wert erlaubt
+    errors = {
+      field: ["This field cannot be changed."]
+      for field in self.IMMUTABLE_FIELDS
+      if field in attrs and attrs[field] != getattr(self.instance, field)
+    }
+    if errors:
+      raise serializers.ValidationError(errors)
+    return attrs
+
   def create(self, validated_data):
     price_data = validated_data.pop("price")
     renewal_data = validated_data.pop("renewal")
@@ -72,6 +91,8 @@ class SubscriptionSerializer(serializers.ModelSerializer):
 
 
   def update(self, instance, validated_data):
+    for field in self.IMMUTABLE_FIELDS:
+      validated_data.pop(field, None)
     price_data = validated_data.pop("price", None)
     renewal_data = validated_data.pop("renewal", None)
     category_ids = validated_data.pop("categoryIds", None)
