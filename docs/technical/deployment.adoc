@@ -132,7 +132,6 @@ docker compose exec backend python manage.py seed_local
 
 Dieser separate Stack ist unter http://localhost:8080 erreichbar und hat eine
 eigene Datenbank. Beide Compose-Dateien werden einzeln verwendet, nicht kombiniert.
-Weitere Schritte und Fehlerhilfe: link:../../local_build_guide.md[Lokale Setup-Anleitung].
 
 === System stoppen und aufräumen
 
@@ -339,6 +338,37 @@ steht für optionale manuelle Tests zur Verfügung.
 Nach dem Start des Integrationsstacks unter http://localhost:8080 können folgende
 Prüfungen durchgeführt werden:
 
+=== Release und Deployment auf Produktion (manuell)
+
+Geplant ist eine Hochschuldemo auf der nur über VPN erreichbaren Universitäts-VM.
+Jedes Teammitglied kann einen getesteten Commit auf `main` für ein Release auswählen.
+Image-Veröffentlichung und Deployment-Skript müssen dafür noch vervollständigt werden.
+
+. Den exakt getesteten Commit mit einer Version markieren, auch wenn `main` bereits weiter ist.
+. CI soll den Commit prüfen und versionierte Frontend- und Backend-Images in GHCR veröffentlichen.
+. Über Universitäts-VPN und SSH mit der VM verbinden.
+. Gewählte Images mit einem wiederholbaren Deployment-Skript laden, Migrationen ausführen und Services starten.
+. Smoke Tests ausführen. Ein kurzer Wartungszeitraum ist akzeptabel.
+
+[source,shell]
+----
+# Beispiel für die spätere Release-Auswahl: COMMIT_SHA durch den getesteten Commit ersetzen
+git tag v1.2.0 COMMIT_SHA
+git push origin v1.2.0
+----
+
+Hostname, HTTPS-Zertifikat (Universität oder selbstsigniert), Registry-Zugriff und
+konkrete Deployment-Befehle sind noch zu klären.
+
+NOTE: Vorgesehen ist _Semantic Versioning_ mit dem Schema MAJOR.MINOR.PATCH:
+MAJOR bei inkompatiblen Änderungen,
+MINOR bei neuen Features (abwärtskompatibel),
+PATCH bei Bugfixes.
+
+=== Smoke Tests nach Deployment
+
+Nach jedem Deployment sind folgende Prüfungen vorgesehen:
+
 [cols="2,2", options="header"]
 |===
 | Prüfung | Erwartetes Ergebnis
@@ -355,6 +385,30 @@ Prüfungen durchgeführt werden:
 | Abonnement anlegen und nach erneutem Login laden
 | Daten bleiben gespeichert und sind dem richtigen Nutzer zugeordnet
 |===
+
+== Rollback
+
+Ein Rollback wird bei kritischen Fehlern nach einem Deployment benötigt.
+Backup- und Recovery-Werkzeuge sind eine spätere Ausbaustufe und kein Blocker
+für die erste Umsetzung. Der folgende Ablauf ist geplant.
+
+=== Wann wird ein Rollback durchgeführt?
+
+* Kritische Fehler in Produktion nach einem Deployment
+* Smoke Tests schlagen nach Deployment fehl
+* Fehlerrate oder Antwortzeiten steigen signifikant an
+
+=== Rollback-Ablauf
+
+. Vor dem Deployment PostgreSQL sichern und bisherige Image-Versionen festhalten.
+. Das Team entscheidet bei Fehlern über den Rollback und informiert die Beteiligten.
+. Vorherige Images wiederherstellen, sofern das Datenbankschema kompatibel bleibt.
+  Andernfalls zusätzlich die Datenbanksicherung wiederherstellen; Änderungen seit
+  der Sicherung gehen dabei verloren.
+. Smoke Tests ausführen und die Ursache untersuchen.
+. Nachbereitung im Ticket oder als Kommentar im ADR dokumentieren.
+
+Konkrete Befehle und die Überprüfung der Wiederherstellung folgen mit der Umsetzung.
 
 == Monitoring & Logging
 
