@@ -522,8 +522,8 @@ WARNING: In `feature/79` wurden die Django-URLs auf `path('api/', include('abos.
 
 | GET
 | `/api/subscriptions/total-costs/`
-| Gesamtkosten aller Abos des angemeldeten Nutzers, summiert je Währung (keine Umrechnung zwischen Währungen); Antwortformat siehe <<dto-total-costs>>
-| Implementiert (`feature/140`)
+| Monatliche und jährliche Gesamtkosten aller Abos des angemeldeten Nutzers, umgerechnet nach Abrechnungszyklus und summiert je Währung (keine Umrechnung zwischen Währungen); Antwortformat siehe <<dto-total-costs>>
+| Implementiert (`feature/140`, Umrechnung nach Zyklus: #161)
 
 | GET
 | `/api/subscriptions/{id}/`
@@ -615,17 +615,25 @@ Bei PATCH sind alle Felder optional. Mitgeschickte Felder werden genauso geprüf
 [[dto-total-costs]]
 ==== DTO-Format: Gesamtkosten (Total Costs Response)
 
-`GET /api/subscriptions/total-costs/` summiert die Preise aller Abos des angemeldeten Nutzers je Währung. Abos anderer Nutzer zählen nicht mit. Die Beträge sind Strings mit genau zwei Nachkommastellen. Ohne Abos ist `totals` ein leeres Objekt. Ohne Anmeldung antwortet der Endpunkt mit 401.
+`GET /api/subscriptions/total-costs/` liefert die monatlichen und jährlichen Gesamtkosten aller Abos des angemeldeten Nutzers, getrennt nach Währung. Abos anderer Nutzer zählen nicht mit. Ohne Abos ist `totals` ein leeres Objekt. Ohne Anmeldung antwortet der Endpunkt mit 401.
 
 [source,json]
 ----
 {
   "totals": {
-    "EUR": "20.00",
-    "USD": "12.50"
+    "EUR": { "monthly": "20.00", "yearly": "240.00" },
+    "USD": { "monthly": "12.50", "yearly": "150.00" }
   }
 }
 ----
+
+Berechnung:
+
+* Jedes Abo wird zuerst auf Jahreskosten umgerechnet: Preis × Perioden pro Jahr ÷ `renewal.amount`.
+* Perioden pro Jahr je `renewal.unit`: `days` = 365, `weeks` = 52, `months` = 12, `years` = 1. Beispiel: 30,00 € alle 3 Monate ergeben 30,00 € × 12 ÷ 3 = 120,00 € pro Jahr.
+* Die Jahreskosten werden je Währung summiert; die Monatskosten sind diese Summe ÷ 12.
+* Erst die Summen werden kaufmännisch auf zwei Nachkommastellen gerundet, nicht die einzelnen Abos. Die Beträge sind Strings mit genau zwei Nachkommastellen.
+* Abos ohne Abrechnungszyklus (Altdaten mit leerem `renewal_amount` oder `renewal_unit`) zählen wie ein Abo mit monatlicher Abrechnung. Neue Abos haben immer einen Zyklus, weil `renewal` ein Pflichtfeld ist.
 
 NOTE: Der Pfad `subscriptions/total-costs/` muss in `abos/urls.py` vor dem Router-Include stehen, sonst wertet der Router `total-costs` als `{id}` eines Abos.
 
