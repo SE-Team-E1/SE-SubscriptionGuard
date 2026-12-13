@@ -8,11 +8,12 @@ import vueDevTools from 'vite-plugin-vue-devtools'
 import UnpluginTypia from '@typia/unplugin/vite'
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [
     vue(),
     vueJsx(),
-    vueDevTools(),
+    // The overlay covers mobile navigation during mock browser tests.
+    mode !== 'mock' && vueDevTools(),
     UnpluginTypia( { tsconfig: './tsconfig.app.json' } ),
   ],
   resolve: {
@@ -34,4 +35,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))
