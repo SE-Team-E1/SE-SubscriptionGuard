@@ -6,8 +6,8 @@ include::../_includes/default-attributes.inc.adoc[]
 :toc-title: Inhalt
 :toclevels: 3
 
-_Dieses Dokument beschreibt, wie das System gebaut, ausgeliefert und betrieben wird: 
-lokal, in der CI/CD-Pipeline und in den verschiedenen Umgebungen. Es richtet sich
+_Dieses Dokument beschreibt die lokale Entwicklung, den Docker-Integrationsstack
+und die CI-Prüfungen. Es richtet sich
 primär an Entwickler:innen und deckt das ab, was nach dem Schreiben von Code passiert._
 
 _Technische Entscheidungen rund um Containerisierung und CI/CD (das *Warum*) sind
@@ -16,9 +16,9 @@ Dieses Dokument beschreibt das *Wie* und *Was*._
 
 ---
 
-NOTE: Lokale Entwicklung, Docker-Integration und grundlegende CI sind eingerichtet.
-Release-Veröffentlichung und VM-Deployment sind der geplante nächste Ausbau;
-Full-Stack-E2E-Tests und Recovery folgen separat.
+NOTE: Lokale Entwicklung, Docker-Integration und CI-Prüfungen sind eingerichtet.
+Die CI prüft Frontend-Linting, Build und Tests, Django-Systemchecks, Migrationen
+und Backend-Tests sowie Docker-Image-Builds.
 
 == Umgebungsübersicht
 
@@ -48,11 +48,6 @@ CI verwendet eine temporäre Testdatenbank und greift nicht auf die Demo-VM zu.
 | Pull Requests und `main`
 | GitHub Actions; auch manuell ausführbar
 
-| Hochschuldemo
-| Hostname und HTTPS-Zertifikat noch zu klären
-| Vorführung auf der Universitäts-VM
-| Getesteter, getaggter Commit auf `main`
-| Manuell über Universitäts-VPN und SSH (geplant)
 |===
 
 NOTE: Eine separate gehostete Staging-Umgebung ist nicht vorgesehen.
@@ -281,7 +276,7 @@ getestet. Ein Merge nach `main` löst kein Deployment aus.
 | Schritt | Beschreibung | Schlägt fehl bei | Ausgeführt bei
 
 | Linting
-| `npm run lint:check`: Oxlint und ESLint ohne automatische Korrekturen
+| `npm run lint:check`: ESLint ohne automatische Korrekturen
 | Lint-Fehlern
 | PRs, Pushes auf `main`, manuell
 
@@ -305,30 +300,16 @@ getestet. Ein Merge nach `main` löst kein Deployment aus.
 | Fehlenden Migrationen oder Systemfehlern
 | PRs, Pushes auf `main`, manuell
 
-| Full-Stack-E2E-Tests (geplant)
-| Kritische Abläufe gegen Frontend, Django und PostgreSQL; eigener Folge-PR
-| Fehlschlagenden Tests
-| Künftig bei PRs, auf `main` und vor Releases
-
-| Abdeckungsprüfung
-| Noch nicht eingerichtet; Mindestwert offen
-| —
-| Nicht aktiviert
-
 | Image-Build
 | Compose-Konfigurationen validieren und Anwendungsimages bauen, ohne Veröffentlichung
 | Konfigurations- oder Build-Fehlern
 | PRs, Pushes auf `main`, manuell
 
-| Release und Deployment (geplant)
-| Versionierte Images veröffentlichen, anschließend manuell auf der VM ausrollen
-| Build-, Veröffentlichungs- oder Deployment-Fehlern
-| Nach Tag-Erstellung; Deployment über VPN und SSH
 |===
 
-NOTE: Bestehende Lint-Verstöße werden separat bereinigt; die Regeln werden nicht
-abgeschwächt. Die vorhandenen Cypress-Suites ersetzen keine Tests gegen den echten
-Stack. Die neue opt-in Auth-Integrationssuite ist ebenfalls noch nicht in CI eingebunden.
+ESLint prüft Vue-Komponenten, TypeScript-Dateien, Vitest-Tests und beide
+Cypress-Suites. `npm run lint:check` verändert keine Dateien; `npm run lint`
+wendet automatische Korrekturen an. `prefer-const` wird als Warnung gemeldet.
 
 === Pipeline-Konfiguration
 
@@ -336,9 +317,7 @@ Die Pipeline-Konfiguration befindet sich in:
 
 [source]
 ----
-.github/workflows/
-├── ci.yml           ← PR-/main-Prüfungen und manuelle Ausführung
-└── docker-image.yml ← bestehender Release-Ansatz; noch anzupassen
+.github/workflows/ci.yml
 ----
 
 
@@ -353,46 +332,19 @@ für sieben Tage gespeichert. VM-Zugang und VM-Secrets werden in dieser CI nicht
 
 Ein automatisches Staging-Deployment ist nicht vorgesehen. Die Integration erfolgt
 über `main` beziehungsweise Feature-Integrationsbranches; der Docker-Integrationsstack
-steht für optionale manuelle Tests zur Verfügung. Automatisierte Full-Stack-Prüfungen
-in PR-CI sollen diese künftig ergänzen.
+steht für optionale manuelle Tests zur Verfügung.
 
-=== Release und Deployment auf Produktion (manuell)
+=== Manuelle Prüfung des Docker-Integrationsstacks
 
-Geplant ist eine Hochschuldemo auf der nur über VPN erreichbaren Universitäts-VM.
-Jedes Teammitglied kann einen getesteten Commit auf `main` für ein Release auswählen.
-Image-Veröffentlichung und Deployment-Skript müssen dafür noch vervollständigt werden.
-
-. Den exakt getesteten Commit mit einer Version markieren, auch wenn `main` bereits weiter ist.
-. CI soll den Commit prüfen und versionierte Frontend- und Backend-Images in GHCR veröffentlichen.
-. Über Universitäts-VPN und SSH mit der VM verbinden.
-. Gewählte Images mit einem wiederholbaren Deployment-Skript laden, Migrationen ausführen und Services starten.
-. Smoke Tests ausführen. Ein kurzer Wartungszeitraum ist akzeptabel.
-
-[source,shell]
-----
-# Beispiel für die spätere Release-Auswahl: COMMIT_SHA durch den getesteten Commit ersetzen
-git tag v1.2.0 COMMIT_SHA
-git push origin v1.2.0
-----
-
-Hostname, HTTPS-Zertifikat (Universität oder selbstsigniert), Registry-Zugriff und
-konkrete Deployment-Befehle sind noch zu klären.
-
-NOTE: Vorgesehen ist _Semantic Versioning_ mit dem Schema MAJOR.MINOR.PATCH:
-MAJOR bei inkompatiblen Änderungen,
-MINOR bei neuen Features (abwärtskompatibel),
-PATCH bei Bugfixes.
-
-=== Smoke Tests nach Deployment
-
-Nach jedem Deployment sind folgende Prüfungen vorgesehen:
+Nach dem Start des Integrationsstacks unter http://localhost:8080 können folgende
+Prüfungen durchgeführt werden:
 
 [cols="2,2", options="header"]
 |===
 | Prüfung | Erwartetes Ergebnis
 
 | API-Erreichbarkeit, z. B. `GET /api/schema/swagger/`
-| HTTP 200; eigener Health-Endpunkt noch offen
+| HTTP 200
 
 | Startseite laden (Frontend)
 | HTTP 200
@@ -403,30 +355,6 @@ Nach jedem Deployment sind folgende Prüfungen vorgesehen:
 | Abonnement anlegen und nach erneutem Login laden
 | Daten bleiben gespeichert und sind dem richtigen Nutzer zugeordnet
 |===
-
-== Rollback
-
-Ein Rollback wird bei kritischen Fehlern nach einem Deployment benötigt.
-Backup- und Recovery-Werkzeuge sind eine spätere Ausbaustufe und kein Blocker
-für die erste Umsetzung. Der folgende Ablauf ist geplant.
-
-=== Wann wird ein Rollback durchgeführt?
-
-* Kritische Fehler in Produktion nach einem Deployment
-* Smoke Tests schlagen nach Deployment fehl
-* Fehlerrate oder Antwortzeiten steigen signifikant an
-
-=== Rollback-Ablauf
-
-. Vor dem Deployment PostgreSQL sichern und bisherige Image-Versionen festhalten.
-. Das Team entscheidet bei Fehlern über den Rollback und informiert die Beteiligten.
-. Vorherige Images wiederherstellen, sofern das Datenbankschema kompatibel bleibt.
-  Andernfalls zusätzlich die Datenbanksicherung wiederherstellen; Änderungen seit
-  der Sicherung gehen dabei verloren.
-. Smoke Tests ausführen und die Ursache untersuchen.
-. Nachbereitung im Ticket oder als Kommentar im ADR dokumentieren.
-
-Konkrete Befehle und die Überprüfung der Wiederherstellung folgen mit der Umsetzung.
 
 == Monitoring & Logging
 
@@ -459,13 +387,10 @@ Fehler diagnostiziert werden können.
 | Aspekt | Beschreibung
 
 | Log-Format
-| Aktuell Prozessausgaben auf stdout/stderr; strukturiertes Format noch offen
+| Prozessausgaben auf stdout/stderr
 
 | Log-Zugriff (lokal)
 | `docker compose -f compose.dev.yml logs -f backend` (Entwicklung); ohne `-f compose.dev.yml` für Integration. Vite-Ausgaben stehen im lokalen Terminal.
-
-| Log-Zugriff (Demo-VM, geplant)
-| Über Universitäts-VPN und SSH auf die Containerlogs zugreifen
 
 | Was geloggt wird
 | Alle Fehler (ERROR), Warnungen (WARN), wichtige Geschäftsereignisse (INFO)
