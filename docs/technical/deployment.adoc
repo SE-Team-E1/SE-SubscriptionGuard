@@ -85,6 +85,7 @@ Mal lokal zum Laufen bringen wollen.
 
 Alle Compose-Befehle werden vom Repository-Root aus ausgeführt. Python 3.14 und
 PostgreSQL 16 laufen in Containern; eine lokale Python-Installation ist nicht nötig.
+Die lokale Entwicklungsumgebung wird durch `compose.dev.yml` im Repository-Root beschrieben.
 Die lokalen Standardwerte funktionieren ohne `.env`. Optionale Overrides stehen
 in der Root-`.env.example`; bei Bedarf als `.env` kopieren, vorhandene Werte behalten.
 
