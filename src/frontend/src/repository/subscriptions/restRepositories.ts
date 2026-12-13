@@ -2,6 +2,7 @@ import {
   type CategoryRepository, type ProviderRepository,
   type SubscriptionRepository,
 } from "@/repository/subscriptions/repositories.ts";
+import { authorizedFetch, type AccessTokenProvider } from "@/repository/authorizedFetch";
 import type { RestSubscriptionDTO } from "./dto/subscriptionDto";
 import type { RestCategoryDTO } from "./dto/categoryDto";
 import type { RestProviderDTO } from "./dto/providerDto";
@@ -10,20 +11,7 @@ import { parseRestSubscriptionDTO, parseRestSubscriptionDTOs, parseRestCategoryD
 export type { RestSubscriptionDTO } from "./dto/subscriptionDto";
 export type { RestCategoryDTO } from "./dto/categoryDto";
 export type { RestProviderDTO } from "./dto/providerDto";
-
-export type AccessTokenProvider = () => string | undefined;
-
-// The token is read per request, so a new login takes effect without recreating the repository.
-async function authorizedFetch(
-  getAccessToken: AccessTokenProvider,
-  input: RequestInfo | URL,
-  init: RequestInit = {},
-): Promise<Response> {
-  const token = getAccessToken();
-  const headers = new Headers(init.headers);
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  return fetch(input, { ...init, headers });
-}
+export type { AccessTokenProvider } from "@/repository/authorizedFetch";
 
 export class RestSubscriptionRepository implements SubscriptionRepository {
   constructor(private readonly getAccessToken: AccessTokenProvider) {}
