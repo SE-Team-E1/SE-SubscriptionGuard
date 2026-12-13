@@ -1,0 +1,131 @@
+import { describe, expect, test, vi } from "vitest";
+import { Currency, RenewalPeriodUnitEnum } from "@/domain/domain";
+import { MockedSubscriptionRepository } from "@/repository/subscriptions/mockedRepositories";
+import type { RestTotalCostsDTO } from "@/repository/totalCosts/dto/totalCostDto";
+import { mapTotalCostsDTOToPrices } from "@/repository/totalCosts/mapper/totalCostMapper";
+import { MockedTotalCostRepository } from "@/repository/totalCosts/mockedRepositories";
+import type { TotalCostRepository } from "@/repository/totalCosts/repositories";
+import { TotalCostService } from "./totalCostService";
+
+function stubTotalCostRepository(dto: RestTotalCostsDTO): TotalCostRepository {
+  return {
+    getTotalCosts: () => Promise.resolve(dto),
+  };
+}
+
+describe("mapTotalCostsDTOToPrices", () => {
+  test("returns an empty array for empty totals", () => {
+    expect(mapTotalCostsDTOToPrices({ totals: {} })).toEqual([]);
+  });
+
+  test("maps valid multi-currency totals with each currency appearing once", () => {
+    const result = mapTotalCostsDTOToPrices({
+      totals: {
+        EUR: "20.00",
+        USD: "12.50",
+        GBP: "0.00",
+      },
+    });
+
+    expect(result).toEqual([
+      { currency: Currency.EUR, amount: 20 },
+      { currency: Currency.USD, amount: 12.5 },
+      { currency: Currency.GBP, amount: 0 },
+    ]);
+    expect(new Set(result.map((entry) => entry.currency)).size).toBe(result.length);
+  });
+
+  test.each(["-0.01", "-10.00", "-100"])("rejects negative amount %s", (amount) => {
+    expect(() => mapTotalCostsDTOToPrices({ totals: { EUR: amount } })).toThrow(
+      `Invalid total cost amount for EUR: ${amount}`,
+    );
+  });
+
+  test.each(["", " ", "abc", "NaN", "Infinity", "12.345", "12,50"])(
+    "rejects malformed amount %s",
+    (amount) => {
+      expect(() => mapTotalCostsDTOToPrices({ totals: { EUR: amount } })).toThrow(
+        `Invalid total cost amount for EUR: ${amount}`,
+      );
+    },
+  );
+
+  test.each(["CHF", "eur", ""])("rejects unsupported currency %s", (currency) => {
+    expect(() => mapTotalCostsDTOToPrices({ totals: { [currency]: "10.00" } })).toThrow(
+      `Unsupported currency in total costs: ${currency}`,
+    );
+  });
+});
+
+describe("TotalCostService", () => {
+  test("returns an empty list when no subscriptions exist", async () => {
+    const subscriptionRepo = new MockedSubscriptionRepository();
+    const totalCostRepo = new MockedTotalCostRepository(subscriptionRepo);
+    const service = new TotalCostService(totalCostRepo);
+
+    await expect(service.execute()).resolves.toEqual([]);
+  });
+
+  test("returns mapped totals from subscriptions grouped by currency", async () => {
+    const subscriptionRepo = new MockedSubscriptionRepository([
+      {
+        id: "11111111-1111-4111-8111-111111111111",
+        createdAt: "2026-01-01T00:00:00Z",
+        name: "Streaming",
+        providerId: "provider-1",
+        categoriesId: [],
+        price: { amount: 9.99, currency: Currency.EUR },
+        renewal: { amount: 1, unit: RenewalPeriodUnitEnum.MONTHS },
+        bookingDate: "2026-01-01",
+      },
+      {
+        id: "22222222-2222-4222-8222-222222222222",
+        createdAt: "2026-01-01T00:00:00Z",
+        name: "Music",
+        providerId: "provider-2",
+        categoriesId: [],
+        price: { amount: 10.01, currency: Currency.EUR },
+        renewal: { amount: 1, unit: RenewalPeriodUnitEnum.MONTHS },
+        bookingDate: "2026-01-01",
+      },
+      {
+        id: "33333333-3333-4333-8333-333333333333",
+        createdAt: "2026-01-01T00:00:00Z",
+        name: "Cloud",
+        providerId: "provider-3",
+        categoriesId: [],
+        price: { amount: 12.5, currency: Currency.USD },
+        renewal: { amount: 1, unit: RenewalPeriodUnitEnum.MONTHS },
+        bookingDate: "2026-01-01",
+      },
+    ]);
+    const service = new TotalCostService(new MockedTotalCostRepository(subscriptionRepo));
+
+    await expect(service.execute()).resolves.toEqual([
+      { currency: Currency.EUR, amount: 20 },
+      { currency: Currency.USD, amount: 12.5 },
+    ]);
+  });
+
+  test("wraps repository failures with a cause", async () => {
+    const failure = new Error("Network unavailable");
+    const repo: TotalCostRepository = {
+      getTotalCosts: vi.fn().mockRejectedValue(failure),
+    };
+    const service = new TotalCostService(repo);
+
+    await expect(service.execute()).rejects.toMatchObject({
+      message: "Could not load total costs",
+      cause: failure,
+    });
+  });
+
+  test("wraps validation failures for negative amounts with a cause", async () => {
+    const service = new TotalCostService(stubTotalCostRepository({ totals: { EUR: "-5.00" } }));
+
+    const error: unknown = await service.execute().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe("Could not load total costs");
+    expect((error as Error).cause).toBeInstanceOf(Error);
+  });
+});
