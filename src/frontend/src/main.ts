@@ -18,6 +18,7 @@ import {
   type CategoryRepository, type ProviderRepository,
   type SubscriptionRepository
 } from "./repository/subscriptions/repositories.ts";
+import type { TotalCostRepository } from "@/repository/totalCosts/repositories.ts";
 import type { RestCategoryDTO } from "@/repository/subscriptions/dto/categoryDto";
 import type { RestProviderDTO } from "@/repository/subscriptions/dto/providerDto";
 import type { RestSubscriptionDTO } from "@/repository/subscriptions/dto/subscriptionDto";
@@ -25,6 +26,7 @@ import {
   MockedCategoryRepository, MockedProviderRepository,
   MockedSubscriptionRepository
 } from "@/repository/subscriptions/mockedRepositories.ts";
+import { MockedTotalCostRepository } from "@/repository/totalCosts/mockedRepositories.ts";
 import type { AuthRepository } from "@/repository/auth/repositories.ts";
 import { MockedAuthRepository } from "@/repository/auth/mockedRepositories.ts";
 import { RestAuthRepository } from "@/repository/auth/restRepositories.ts";
@@ -35,6 +37,7 @@ import {
   RestProviderRepository,
   RestSubscriptionRepository,
 } from "@/repository/subscriptions/restRepositories.ts";
+import { RestTotalCostRepository } from "@/repository/totalCosts/restRepositories.ts";
 import {Category, Provider, Subscription} from "@/domain/subscriptionModel.ts";
 import {Currency, RenewalPeriodUnitEnum} from "@/domain/domain.ts";
 import {mapSubscriptionEntityToDTO} from "@/repository/subscriptions/mapper/subscriptionMapper";
@@ -110,15 +113,18 @@ if (useMockRepositories) {
   const subRepo = new MockedSubscriptionRepository(dtos.map(dto => dto.subscription));
   const catRepo = new MockedCategoryRepository(dtos.map(dto => dto.categories).flat());
   const provRepo = new MockedProviderRepository(dtos.map(dto => dto.provider));
+  const totalCostRepo = new MockedTotalCostRepository(subRepo);
 
   app.provide<SubscriptionRepository, string>("subscriptionRepository", subRepo);
   app.provide<CategoryRepository, string>("categoryRepository", catRepo);
   app.provide<ProviderRepository, string>("providerRepository", provRepo);
+  app.provide<TotalCostRepository, string>("totalCostRepository", totalCostRepo);
   app.provide<AuthRepository, string>("authRepository", authRepository);
 } else {
   app.provide<SubscriptionRepository, string>("subscriptionRepository", new RestSubscriptionRepository(getAccessToken));
   app.provide<CategoryRepository, string>("categoryRepository", new RestCategoryRepository(getAccessToken));
   app.provide<ProviderRepository, string>("providerRepository", new RestProviderRepository(getAccessToken));
+  app.provide<TotalCostRepository, string>("totalCostRepository", new RestTotalCostRepository(getAccessToken));
   app.provide<AuthRepository, string>("authRepository", authRepository);
 }
 
