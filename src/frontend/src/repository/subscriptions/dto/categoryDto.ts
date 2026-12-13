@@ -1,4 +1,3 @@
-import type { Price, RenewalPeriod } from "@/domain/domain";
 import { tags } from "typia";
 
 export interface RestCategoryDTO {

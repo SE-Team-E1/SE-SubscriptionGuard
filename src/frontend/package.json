@@ -14,11 +14,10 @@
     "test:e2e:dev": "start-server-and-test 'vite dev --port 4173' http://localhost:4173 'cypress open --e2e'",
     "build-only": "vite build",
     "type-check": "vue-tsc --build",
-    "lint": "run-s lint:*",
-    "lint:oxlint": "oxlint  --fix",
-    "lint:eslint": "eslint  --fix --cache",
+    "lint": "eslint . --fix --cache",
     "format": "prettier --write --experimental-cli src",
-    "test:e2e:mock": "start-server-and-test 'vite --mode mock --port 4173 --strictPort' http://localhost:4173 'cypress run --e2e --config specPattern=cypress/mock/**/*.cy.ts'"
+    "test:e2e:mock": "start-server-and-test 'vite --mode mock --port 4173 --strictPort' http://localhost:4173 'cypress run --e2e --config specPattern=cypress/mock/**/*.cy.ts'",
+    "lint:check": "eslint ."
   },
   "dependencies": {
     "bootstrap": "^5.3.8",
@@ -44,12 +43,10 @@
     "eslint": "^10.2.1",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-cypress": "^6.3.1",
-    "eslint-plugin-oxlint": "~1.60.0",
     "eslint-plugin-vue": "~10.8.0",
     "jiti": "^2.6.1",
     "jsdom": "^29.0.2",
     "npm-run-all2": "^8.0.4",
-    "oxlint": "~1.60.0",
     "prettier": "3.8.3",
     "start-server-and-test": "^2.1.5",
     "typescript": "~6.0.0",

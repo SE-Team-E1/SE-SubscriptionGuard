@@ -1,4 +1,4 @@
-import {Category, EntityId, Provider, Subscription} from "@/domain/subscriptionModel.ts";
+import {Category, Provider, Subscription} from "@/domain/subscriptionModel.ts";
 import {Currency, RenewalPeriodUnitEnum} from "@/domain/domain.ts";
 import {
   mapSubscriptionDTOtoEntity,
@@ -74,25 +74,6 @@ function mapTestEntitiesToDTO(subscriptions: Subscription[]): {subscription: Res
       }))
     }
   });
-}
-
-function mapDTOsToEntities(dtos: {subscription: RestSubscriptionDTO, provider: RestProviderDTO, categories: RestCategoryDTO[]}[]) {
-  return dtos.map(dto => mapSubscriptionDTOtoEntity(
-    dto.subscription,
-
-    Provider.rehydrate({
-      id: EntityId.fromString(dto.provider.id),
-      name: dto.provider.name
-    }),
-
-    dto.categories.map(c =>
-      Category.rehydrate({
-        id: EntityId.fromString(c.id),
-        name: c.name,
-        icon: c.icon
-      })
-    )
-  ));
 }
 
 describe("subscription list service", () => {
