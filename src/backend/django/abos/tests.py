@@ -238,26 +238,36 @@ class TotalCostsViewTest(TestCase):
         return subscription
 
     def test_requires_authentication(self):
+        # Arrange: Client ist nicht authentifiziert (siehe setUp)
+
+        # Act
         response = self.client.get("/api/subscriptions/total-costs/")
 
+        # Assert
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
     def test_returns_empty_totals_without_subscriptions(self):
+        # Arrange
         self.client.force_authenticate(user=self.user)
 
+        # Act
         response = self.client.get("/api/subscriptions/total-costs/")
 
+        # Assert
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.json(), {"totals": {}})
 
     def test_sums_subscriptions_by_currency(self):
+        # Arrange
         self._create_subscription("eur-one", self.user, "9.99", "EUR")
         self._create_subscription("eur-two", self.user, "10.01", "EUR")
         self._create_subscription("usd-one", self.user, "12.50", "USD")
         self.client.force_authenticate(user=self.user)
 
+        # Act
         response = self.client.get("/api/subscriptions/total-costs/")
 
+        # Assert
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.json(), {
             "totals": {
@@ -267,11 +277,14 @@ class TotalCostsViewTest(TestCase):
         })
 
     def test_excludes_other_users_subscriptions(self):
+        # Arrange
         self._create_subscription("own-subscription", self.user, "9.99", "EUR")
         self._create_subscription("other-subscription", self.other_user, "100.00", "EUR")
         self.client.force_authenticate(user=self.user)
 
+        # Act
         response = self.client.get("/api/subscriptions/total-costs/")
 
+        # Assert
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.json(), {"totals": {"EUR": "9.99"}})
