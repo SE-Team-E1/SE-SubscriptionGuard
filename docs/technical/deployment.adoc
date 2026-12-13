@@ -309,7 +309,7 @@ getestet. Ein Merge nach `main` löst kein Deployment aus.
 
 ESLint prüft Vue-Komponenten, TypeScript-Dateien, Vitest-Tests und beide
 Cypress-Suites. `npm run lint:check` verändert keine Dateien; `npm run lint`
-wendet automatische Korrekturen an. `prefer-const` wird als Warnung gemeldet.
+wendet automatische Korrekturen an.
 
 === Pipeline-Konfiguration
 
