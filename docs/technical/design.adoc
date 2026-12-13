@@ -521,13 +521,18 @@ WARNING: In `feature/79` wurden die Django-URLs auf `path('api/', include('abos.
 | Implementiert (`feature/70`)
 
 | GET
+| `/api/subscriptions/total-costs/`
+| Gesamtkosten aller Abos des angemeldeten Nutzers, summiert je Währung (keine Umrechnung zwischen Währungen); Antwortformat siehe <<dto-total-costs>>
+| Implementiert (`feature/140`)
+
+| GET
 | `/api/subscriptions/{id}/`
 | Einzelnes Abo abrufen
 | Implementiert via DRF DefaultRouter
 
 | PUT / PATCH
 | `/api/subscriptions/{id}/`
-| Abo vollständig oder teilweise aktualisieren
+| Abo vollständig (PUT, alle Pflichtfelder nötig) oder teilweise (PATCH) aktualisieren; bei PATCH dürfen `price` und `renewal` unvollständig sein, fehlende Unterfelder behalten ihren gespeicherten Wert (siehe <<pflichtfelder>>)
 | Implementiert; kein Frontend-Aufruf vorhanden
 
 | DELETE
@@ -562,6 +567,67 @@ WARNING: In `feature/79` wurden die Django-URLs auf `path('api/', include('abos.
   "bookingDate": "2025-01-15"
 }
 ----
+
+[[pflichtfelder]]
+==== Pflichtfelder & Validierung (Backend)
+
+Der `SubscriptionSerializer` prüft eingehende Abos. Bei POST und PUT sind alle Felder Pflicht. Fehlt ein Feld oder ist es ungültig, antwortet das Backend mit HTTP 400; der Antwort-Body nennt das betroffene Feld als Schlüssel, z. B. `{"name": ["This field may not be blank."]}`.
+
+[cols="1,1,3", options="header"]
+|===
+| Feld | Pflicht (POST/PUT) | Regel
+
+| `id`
+| ja
+| Eindeutige ID (String)
+
+| `createdAt`
+| ja
+| Datum mit Uhrzeit, ISO 8601
+
+| `name`
+| ja
+| Darf nicht leer sein und nicht nur aus Leerzeichen bestehen (das Modell erlaubt leere Namen, der Serializer nicht)
+
+| `providerId`
+| ja
+| Muss auf einen vorhandenen Provider verweisen
+
+| `categoriesId`
+| ja
+| Liste vorhandener Kategorie-IDs; eine leere Liste `[]` ist erlaubt
+
+| `price`
+| ja
+| Objekt mit `amount` (Dezimalzahl, max. 2 Nachkommastellen) und `currency` (`EUR`, `USD` oder `GBP`)
+
+| `renewal`
+| ja
+| Objekt mit `amount` (ganze Zahl ≥ 1) und `unit` (`days`, `weeks`, `months` oder `years`)
+
+| `bookingDate`
+| ja
+| Reines Datum, ISO 8601 (`2025-01-15`)
+|===
+
+Bei PATCH sind alle Felder optional. Mitgeschickte Felder werden genauso geprüft, ein leerer `name` wird also auch hier abgelehnt. `price` und `renewal` dürfen bei PATCH unvollständig sein: Wird z. B. nur `{"price": {"amount": 4.50}}` geschickt, bleibt die gespeicherte Währung erhalten.
+
+[[dto-total-costs]]
+==== DTO-Format: Gesamtkosten (Total Costs Response)
+
+`GET /api/subscriptions/total-costs/` summiert die Preise aller Abos des angemeldeten Nutzers je Währung. Abos anderer Nutzer zählen nicht mit. Die Beträge sind Strings mit genau zwei Nachkommastellen. Ohne Abos ist `totals` ein leeres Objekt. Ohne Anmeldung antwortet der Endpunkt mit 401.
+
+[source,json]
+----
+{
+  "totals": {
+    "EUR": "20.00",
+    "USD": "12.50"
+  }
+}
+----
+
+NOTE: Der Pfad `subscriptions/total-costs/` muss in `abos/urls.py` vor dem Router-Include stehen, sonst wertet der Router `total-costs` als `{id}` eines Abos.
 
 ==== DTO-Format: Auth (Register Request)
 
@@ -696,7 +762,7 @@ Ist der Refresh-Token ungültig oder abgelaufen, antwortet das Backend mit `401`
 | `useSubscriptionCreation` prüft `name`, `providerName` und `bookingDate` vor dem Submit; kein Absenden ohne gültige Eingaben
 
 | Backend (DRF)
-| HTTP 400 für Validierungsfehler, 401 für fehlende Authentifizierung, 404 für nicht gefundene Ressourcen; kein Stack Trace an den Client
+| HTTP 400 für Validierungsfehler mit dem betroffenen Feld als Schlüssel im Antwort-Body (Pflichtfelder siehe <<pflichtfelder>>), 401 für fehlende Authentifizierung, 404 für nicht gefundene Ressourcen; kein Stack Trace an den Client
 
 | Logging
 | Keine personenbezogenen Daten in Log-Ausgaben (DSGVO)
@@ -723,6 +789,9 @@ Ist der Refresh-Token ungültig oder abgelaufen, antwortet das Backend mit `401`
 
 | DTO-Validierung (Frontend)
 | Eingehende REST-Antworten werden mit `typia` zur Laufzeit gegen das DTO-Schema geprüft; ungültige Antworten werfen einen Fehler
+
+| API-Dokumentation
+| drf-spectacular erzeugt das OpenAPI-Schema; Swagger UI unter `/api/schema/swagger/`. Funktions-Views ohne Serializer (z. B. `total_costs_view`) beschreiben ihre Antwort mit `@extend_schema`, sonst fehlen sie im Schema
 
 | Format-Abgleich Frontend / Backend
 | `price` und `renewal` werden als verschachtelte JSON-Objekte übertragen; das Backend löst sie im Serializer auf separate Felder auf (`price` + `price_currency`, `renewal_amount` + `renewal_unit`)
