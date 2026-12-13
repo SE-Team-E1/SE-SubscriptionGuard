@@ -532,7 +532,7 @@ WARNING: In `feature/79` wurden die Django-URLs auf `path('api/', include('abos.
 
 | PUT / PATCH
 | `/api/subscriptions/{id}/`
-| Abo vollständig (PUT, alle Pflichtfelder nötig) oder teilweise (PATCH) aktualisieren; bei PATCH dürfen `price` und `renewal` unvollständig sein, fehlende Unterfelder behalten ihren gespeicherten Wert (siehe <<pflichtfelder>>)
+| Abo vollständig (PUT, alle Pflichtfelder nötig) oder teilweise (PATCH) aktualisieren; bei PATCH dürfen `price` und `renewal` unvollständig sein, fehlende Unterfelder behalten ihren gespeicherten Wert; `id` und `createdAt` sind gesperrt (siehe <<pflichtfelder>>)
 | Implementiert; kein Frontend-Aufruf vorhanden
 
 | DELETE
@@ -579,11 +579,11 @@ Der `SubscriptionSerializer` prüft eingehende Abos. Bei POST und PUT sind alle 
 
 | `id`
 | ja
-| Eindeutige ID (String)
+| Eindeutige ID (String); wird beim Anlegen vom Client gesetzt und ist danach gesperrt
 
 | `createdAt`
 | ja
-| Datum mit Uhrzeit, ISO 8601
+| Datum mit Uhrzeit, ISO 8601; wird beim Anlegen vom Client gesetzt und ist danach gesperrt
 
 | `name`
 | ja
@@ -611,6 +611,8 @@ Der `SubscriptionSerializer` prüft eingehende Abos. Bei POST und PUT sind alle 
 |===
 
 Bei PATCH sind alle Felder optional. Mitgeschickte Felder werden genauso geprüft, ein leerer `name` wird also auch hier abgelehnt. `price` und `renewal` dürfen bei PATCH unvollständig sein: Wird z. B. nur `{"price": {"amount": 4.50}}` geschickt, bleibt die gespeicherte Währung erhalten.
+
+*Gesperrte Felder:* `id` und `createdAt` lassen sich nach dem Anlegen nicht mehr ändern. Bei PUT und PATCH sind sie nur mit dem gespeicherten Wert erlaubt, ein anderer Wert ergibt HTTP 400, z. B. `{"id": ["This field cannot be changed."]}`. Bei PUT schickt das Frontend deshalb die unveränderten Werte mit. Hintergrund: `id` ist der Primärschlüssel; eine geänderte `id` hätte beim Speichern eine Kopie des Abos mit neuer ID angelegt, statt das bestehende Abo zu ändern (#163).
 
 [[dto-total-costs]]
 ==== DTO-Format: Gesamtkosten (Total Costs Response)
