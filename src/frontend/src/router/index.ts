@@ -13,7 +13,7 @@ export const routes: RouteRecordRaw[] = [
   {
     path: '/overview',
     name: 'overview',
-    component: () => import('@/feature/PlaceholderView.vue'),
+    component: () => import('@/feature/overview/view/OverviewView.vue'),
     meta: { pageTitle: 'Overview', requiresAuth: true },
   },
   {
