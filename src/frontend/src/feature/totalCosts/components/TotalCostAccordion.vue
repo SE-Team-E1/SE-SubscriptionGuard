@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import { mdiRefresh } from "@mdi/js";
 import { currencySymbols, type Price } from "@/domain/domain";
 import useTotalCosts from "@/feature/totalCosts/composables/useTotalCosts";
 import { useCurrencyTicker } from "@/feature/totalCosts/composables/useCurrencyTicker";
@@ -15,6 +16,9 @@ const props = withDefaults(
 
 const { totals, nonZeroTotals, isLoading, hasError, loadTotalCosts } = useTotalCosts();
 
+const isNonExpandable = computed(
+  () => isLoading.value || hasError.value || totals.value.length <= 1,
+);
 const isExpanded = ref(false);
 const isHovered = ref(false);
 const isHeld = ref(false);
@@ -55,9 +59,14 @@ onMounted(() => {
   <v-expansion-panel
     value="total-costs"
     class="analysis-accordion total-cost-accordion"
+    :class="{ 'total-cost-accordion--non-expandable': isNonExpandable }"
     @group:selected="onGroupSelected"
   >
-    <v-expansion-panel-title v-slot="{ expanded }">
+    <v-expansion-panel-title
+      v-slot="{ expanded }"
+      :readonly="isNonExpandable"
+      :hide-actions="isNonExpandable"
+    >
       <div class="total-cost-header">
         <span class="total-cost-title">Gesamtkosten</span>
 
@@ -71,16 +80,30 @@ onMounted(() => {
             aria-label="Gesamtkosten werden geladen"
           />
 
-          <span v-else-if="hasError" class="total-cost-error" role="alert">
-            Kosten konnten nicht abgerufen werden
-          </span>
+          <div v-else-if="hasError" class="total-cost-error-group">
+            <span class="total-cost-error" role="alert">
+              Kosten konnten nicht abgerufen werden
+            </span>
+            <v-btn
+              :icon="mdiRefresh"
+              variant="text"
+              density="comfortable"
+              size="small"
+              color="error"
+              class="total-cost-retry-btn"
+              aria-label="Erneut versuchen"
+              @click.stop="loadTotalCosts"
+            />
+          </div>
 
           <span v-else-if="nonZeroTotals.length === 0" class="total-cost-empty">
             Aktuell keine Kosten
           </span>
 
-          <span v-else-if="nonZeroTotals.length === 1" class="total-cost-amount">
-            {{ formatPrice(nonZeroTotals[0]!) }}
+          <span v-else-if="nonZeroTotals.length === 1" class="total-cost-pill total-cost-single">
+            <span class="total-cost-amount">
+              {{ formatPrice(nonZeroTotals[0]!) }}
+            </span>
           </span>
 
           <div
@@ -93,7 +116,7 @@ onMounted(() => {
             @touchcancel="isHeld = false"
           >
             <span
-              class="total-cost-ticker"
+              class="total-cost-pill total-cost-ticker"
               :class="{ 'total-cost-ticker--paused': isTickerPaused }"
               :style="{ '--ticker-duration': `${props.rotationIntervalMs}ms` }"
             >
@@ -131,29 +154,7 @@ onMounted(() => {
     </v-expansion-panel-title>
 
     <v-expansion-panel-text>
-      <div v-if="isLoading" class="total-cost-body-state" role="status" aria-live="polite">
-        <v-progress-circular indeterminate size="20" width="2" color="primary" />
-        <span>Kosten werden geladen…</span>
-      </div>
-
-      <v-alert
-        v-else-if="hasError"
-        type="error"
-        variant="tonal"
-        density="compact"
-        role="alert"
-        text="Kosten konnten nicht abgerufen werden"
-      >
-        <template #append>
-          <v-btn size="small" variant="tonal" @click="loadTotalCosts">Erneut versuchen</v-btn>
-        </template>
-      </v-alert>
-
-      <p v-else-if="nonZeroTotals.length === 0" class="total-cost-empty mb-0">
-        Aktuell keine Kosten
-      </p>
-
-      <v-list v-else density="compact" class="total-cost-breakdown pa-0">
+      <v-list density="compact" class="total-cost-breakdown pa-0">
         <v-list-item
           v-for="item in totals"
           :key="item.currency"
@@ -204,20 +205,30 @@ onMounted(() => {
   font-size: 0.9rem;
 }
 
+.total-cost-accordion--non-expandable :deep(.v-expansion-panel-title) {
+  cursor: default;
+}
+
+.total-cost-accordion--non-expandable .total-cost-header {
+  padding-inline-end: 0;
+}
+
+.total-cost-error-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .total-cost-error {
   color: rgb(var(--v-theme-error));
   font-size: 0.85rem;
 }
 
-.total-cost-ticker-group {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-  margin-inline: 6px;
+.total-cost-retry-btn {
+  cursor: pointer;
 }
 
-.total-cost-ticker {
+.total-cost-pill {
   position: relative;
   display: inline-grid;
   align-items: center;
@@ -227,6 +238,18 @@ onMounted(() => {
   padding: 4px 12px;
   border-radius: 8px;
   background-color: rgba(var(--v-theme-primary), 0.08);
+}
+
+.total-cost-single {
+  margin-inline: 6px;
+}
+
+.total-cost-ticker-group {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  margin-inline: 6px;
 }
 
 .total-cost-sizer {
