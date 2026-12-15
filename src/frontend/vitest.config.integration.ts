@@ -4,8 +4,8 @@ import viteConfig from './vite.config'
 
 // Opt-in run against a live backend. Deliberately not derived from vitest.config.ts,
 // because that one excludes the integration tests.
-export default mergeConfig(
-  viteConfig,
+export default defineConfig((env) => mergeConfig(
+  viteConfig(env),
   defineConfig({
     test: {
       environment: 'node',
@@ -13,4 +13,4 @@ export default mergeConfig(
       root: fileURLToPath(new URL('./', import.meta.url)),
     },
   }),
-)
+))
