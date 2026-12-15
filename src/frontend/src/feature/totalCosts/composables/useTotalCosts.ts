@@ -1,5 +1,6 @@
 import { computed, inject, ref, type ComputedRef } from "vue";
 import type { Price, TotalCost } from "@/domain/domain";
+import { TotalCostPeriodUnitEnum } from "@/domain/domain";
 import { TotalCostService } from "@/feature/totalCosts/services/totalCostService";
 import type { TotalCostRepository } from "@/repository/totalCosts/repositories";
 
@@ -13,7 +14,7 @@ function useTotalCostService() {
 
 export default function useTotalCosts() {
   const allTotals = ref<TotalCost[]>([]);
-  const period = ref<"monthly" | "yearly">("monthly");
+  const period = ref<TotalCostPeriodUnitEnum>(TotalCostPeriodUnitEnum.MONTHLY);
   const totals: ComputedRef<Price[]> = computed(() => allTotals.value.map((total) => ({
     currency: total.currency,
     amount: total[period.value],
@@ -37,19 +38,26 @@ export default function useTotalCosts() {
     }
   };
 
-  const setPeriod = (newPeriod: "monthly" | "yearly") => {
+  const setPeriod = (newPeriod: TotalCostPeriodUnitEnum) => {
     period.value = newPeriod;
   };
 
   const iteratePeriod = () => {
-    const periods: ("monthly" | "yearly")[] = ["monthly", "yearly"];
+    const periods: TotalCostPeriodUnitEnum[] = [TotalCostPeriodUnitEnum.MONTHLY, TotalCostPeriodUnitEnum.YEARLY];
     const currentIndex = periods.indexOf(period.value) ?? 0;
     const nextIndex = (currentIndex + 1) % periods.length;
-    period.value = periods[nextIndex] as "monthly" | "yearly";
+    period.value = periods[nextIndex] ?? TotalCostPeriodUnitEnum.MONTHLY;
   };
 
   const periodLabel = computed(() => {
-    return period.value === "monthly" ? "monatliche" : "jährliche";
+    switch (period.value) {
+      case TotalCostPeriodUnitEnum.MONTHLY:
+        return "monatliche";
+      case TotalCostPeriodUnitEnum.YEARLY:
+        return "jährliche";
+      default:
+        return "unbekannt";
+    }
   });
 
   return {

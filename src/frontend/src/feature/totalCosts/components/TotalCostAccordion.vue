@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { mdiRefresh } from "@mdi/js";
-import { currencySymbols, type Price } from "@/domain/domain";
+import { currencySymbols, TotalCostPeriodUnitEnum, type Price } from "@/domain/domain";
 import useTotalCosts from "@/feature/totalCosts/composables/useTotalCosts";
 import { useCurrencyTicker } from "@/feature/totalCosts/composables/useCurrencyTicker";
 
@@ -17,8 +17,8 @@ const props = withDefaults(
 const { totals, nonZeroTotals, isLoading, hasError, period, periodLabel, loadTotalCosts, setPeriod, iteratePeriod } = useTotalCosts();
 
 const periodOptions = [
-  { value: "monthly", label: "Monatlich" },
-  { value: "yearly", label: "Jährlich" },
+  { value: TotalCostPeriodUnitEnum.MONTHLY, label: "Monatlich" },
+  { value: TotalCostPeriodUnitEnum.YEARLY, label: "Jährlich" },
 ] as const;
 
 const isNonExpandable = computed(
