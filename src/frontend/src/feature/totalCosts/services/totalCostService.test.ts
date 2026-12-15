@@ -41,7 +41,7 @@ describe("mapTotalCostsDTOToPrices", () => {
     );
   });
 
-  test.each(["", " ", "abc", "NaN", "Infinity", "12.345", "12,50"])(
+  test.each(["", " ", "abc", "NaN", "Infinity", "12.345", "12,50", ".34", ",34", ".3", ",3"])(
     "rejects malformed amount %s",
     (amount) => {
       expect(() => mapTotalCostsDTOToPrices({ totals: { EUR: amount } })).toThrow(
