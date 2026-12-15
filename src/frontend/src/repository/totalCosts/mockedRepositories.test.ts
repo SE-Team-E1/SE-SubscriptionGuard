@@ -39,8 +39,8 @@ describe("mocked total cost repository", () => {
 
     await expect(repository.getTotalCosts()).resolves.toEqual({
       totals: {
-        EUR: "20.00",
-        USD: "12.50",
+        EUR: { monthly: "20.00", yearly: "240.00" },
+        USD: { monthly: "12.50", yearly: "150.00" },
       },
     });
   });
