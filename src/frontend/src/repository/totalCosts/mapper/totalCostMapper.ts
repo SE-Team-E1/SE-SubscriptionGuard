@@ -1,4 +1,4 @@
-import { Currency, type TotalCost } from "@/domain/domain";
+import { Currency, TotalCostPeriodUnitEnum, type TotalCost } from "@/domain/domain";
 import type { RestTotalCostsDTO } from "../dto/totalCostDto";
 
 const KNOWN_CURRENCIES = new Set<string>(Object.values(Currency));
@@ -8,7 +8,7 @@ function isCurrency(value: string): value is Currency {
   return KNOWN_CURRENCIES.has(value);
 }
 
-function mapAmount(currency: string, field: "monthly" | "yearly", rawAmount: string): number {
+function mapAmount(currency: string, field: TotalCostPeriodUnitEnum, rawAmount: string): number {
   if (!NON_NEGATIVE_DECIMAL_PATTERN.test(rawAmount)) {
     throw new Error(`Invalid total cost amount for ${currency} ${field}: ${rawAmount}`);
   }
@@ -31,8 +31,8 @@ export function mapTotalCostsDTO(dto: RestTotalCostsDTO): TotalCost[] {
 
     totals.push({
       currency,
-      monthly: mapAmount(currency, "monthly", amounts.monthly),
-      yearly: mapAmount(currency, "yearly", amounts.yearly),
+      [TotalCostPeriodUnitEnum.MONTHLY]: mapAmount(currency, TotalCostPeriodUnitEnum.MONTHLY, amounts.monthly),
+      [TotalCostPeriodUnitEnum.YEARLY]: mapAmount(currency, TotalCostPeriodUnitEnum.YEARLY, amounts.yearly),
     });
   }
 

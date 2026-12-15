@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
-import { Currency, RenewalPeriodUnitEnum } from "@/domain/domain";
+import { Currency, RenewalPeriodUnitEnum, TotalCostPeriodUnitEnum } from "@/domain/domain";
 import { MockedSubscriptionRepository } from "@/repository/subscriptions/mockedRepositories";
-import type { RestTotalCostsDTO } from "@/repository/totalCosts/dto/totalCostDto";
+import type { RestTotalCostAmountsDTO, RestTotalCostsDTO } from "@/repository/totalCosts/dto/totalCostDto";
 import { mapTotalCostsDTO } from "@/repository/totalCosts/mapper/totalCostMapper";
 import { MockedTotalCostRepository } from "@/repository/totalCosts/mockedRepositories";
 import type { TotalCostRepository } from "@/repository/totalCosts/repositories";
@@ -13,8 +13,16 @@ function stubTotalCostRepository(dto: RestTotalCostsDTO): TotalCostRepository {
   };
 }
 
-function amounts(monthly: string, yearly: string) {
+function amounts(monthly: string, yearly: string): RestTotalCostAmountsDTO {
   return { monthly, yearly };
+}
+
+function totalCost(currency: Currency, monthly: number, yearly: number) {
+  return {
+    currency,
+    [TotalCostPeriodUnitEnum.MONTHLY]: monthly,
+    [TotalCostPeriodUnitEnum.YEARLY]: yearly,
+  };
 }
 
 describe("mapTotalCostsDTO", () => {
@@ -32,22 +40,22 @@ describe("mapTotalCostsDTO", () => {
     });
 
     expect(result).toEqual([
-      { currency: Currency.EUR, monthly: 20, yearly: 240 },
-      { currency: Currency.USD, monthly: 12.5, yearly: 150 },
-      { currency: Currency.GBP, monthly: 0, yearly: 0 },
+      totalCost(Currency.EUR, 20, 240),
+      totalCost(Currency.USD, 12.5, 150),
+      totalCost(Currency.GBP, 0, 0),
     ]);
     expect(new Set(result.map((entry) => entry.currency)).size).toBe(result.length);
   });
 
   test.each(["-0.01", "-10.00", "-100"])("rejects negative monthly amount %s", (amount) => {
     expect(() => mapTotalCostsDTO({ totals: { EUR: amounts(amount, "0.00") } })).toThrow(
-      `Invalid total cost amount for EUR monthly: ${amount}`,
+      `Invalid total cost amount for EUR ${TotalCostPeriodUnitEnum.MONTHLY}: ${amount}`,
     );
   });
 
   test.each(["-0.01", "-10.00"])("rejects negative yearly amount %s", (amount) => {
     expect(() => mapTotalCostsDTO({ totals: { EUR: amounts("0.00", amount) } })).toThrow(
-      `Invalid total cost amount for EUR yearly: ${amount}`,
+      `Invalid total cost amount for EUR ${TotalCostPeriodUnitEnum.YEARLY}: ${amount}`,
     );
   });
 
@@ -55,7 +63,7 @@ describe("mapTotalCostsDTO", () => {
     "rejects malformed monthly amount %s",
     (amount) => {
       expect(() => mapTotalCostsDTO({ totals: { EUR: amounts(amount, "0.00") } })).toThrow(
-        `Invalid total cost amount for EUR monthly: ${amount}`,
+        `Invalid total cost amount for EUR ${TotalCostPeriodUnitEnum.MONTHLY}: ${amount}`,
       );
     },
   );
@@ -112,8 +120,8 @@ describe("TotalCostService", () => {
     const service = new TotalCostService(new MockedTotalCostRepository(subscriptionRepo));
 
     await expect(service.execute()).resolves.toEqual([
-      { currency: Currency.EUR, monthly: 20, yearly: 240 },
-      { currency: Currency.USD, monthly: 12.5, yearly: 150 },
+      totalCost(Currency.EUR, 20, 240),
+      totalCost(Currency.USD, 12.5, 150),
     ]);
   });
 
@@ -138,6 +146,8 @@ describe("TotalCostService", () => {
     const error: unknown = await service.execute().catch((e: unknown) => e);
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).toBe("Could not load total costs");
-    expect((error as Error).cause).toBeInstanceOf(Error);
+    expect((error as Error).cause).toEqual(
+      new Error(`Invalid total cost amount for EUR ${TotalCostPeriodUnitEnum.MONTHLY}: -5.00`),
+    );
   });
 });
