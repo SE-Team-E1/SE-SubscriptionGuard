@@ -57,7 +57,7 @@ describe("TotalCostAccordion on OverviewView", () => {
   });
 
   test("shows 'Aktuell keine Kosten', hides the end icon, and is not clickable for single empty currency", async () => {
-    const repo = createRepository(() => Promise.resolve({ totals: { EUR: "0.00" } }));
+    const repo = createRepository(() => Promise.resolve({ totals: { EUR: { monthly: "0.00", yearly: "0.00" } } }));
     const wrapper = await mountOverview(repo);
 
     expect(wrapper.find(".total-cost-title").text()).toBe("Gesamtkosten");
@@ -75,7 +75,7 @@ describe("TotalCostAccordion on OverviewView", () => {
 
   test("shows 'Aktuell keine Kosten', end icon and is expandable for multiple empty currencies", async () => {
     const repo = createRepository(() =>
-      Promise.resolve({ totals: { EUR: "0.00", USD: "0.00" } }),
+      Promise.resolve({ totals: { EUR: { monthly: "0.00", yearly: "0.00" }, USD: { monthly: "0.00", yearly: "0.00" } } }),
     );
     const wrapper = await mountOverview(repo);
 
@@ -120,7 +120,7 @@ describe("TotalCostAccordion on OverviewView", () => {
     await flushPromises();
     expect(wrapper.find(".v-expansion-panel").classes()).not.toContain("v-expansion-panel--active");
 
-    resolveRequest({ totals: { EUR: "10.00", USD: "10.00" } });
+    resolveRequest({ totals: { EUR: { monthly: "10.00", yearly: "120.00" }, USD: { monthly: "10.00", yearly: "120.00" } } });
     await flushPromises();
     expect(wrapper.find(".v-expansion-panel-title__icon").exists()).toBe(true);
     expect(wrapper.find(".total-cost-accordion").classes()).not.toContain(
@@ -132,7 +132,7 @@ describe("TotalCostAccordion on OverviewView", () => {
     const getTotalCosts = vi
       .fn<() => Promise<RestTotalCostsDTO>>()
       .mockRejectedValueOnce(new Error("Network error"))
-      .mockResolvedValueOnce({ totals: { EUR: "15.00" } });
+      .mockResolvedValueOnce({ totals: { EUR: { monthly: "15.00", yearly: "180.00" } } });
 
     const wrapper = await mountOverview({ getTotalCosts });
 
@@ -164,9 +164,27 @@ describe("TotalCostAccordion on OverviewView", () => {
     );
   });
 
+  test("switches the period from the title without opening the accordion", async () => {
+    const repo = createRepository(() =>
+      Promise.resolve({ totals: { EUR: { monthly: "20.00", yearly: "240.00" }, USD: { monthly: "12.50", yearly: "150.00" } } }),
+    );
+    const wrapper = await mountOverview(repo);
+
+    expect(wrapper.find(".total-cost-title-button-label").text()).toBe("monatliche");
+    expect(wrapper.find(".total-cost-ticker-active").text()).toBe("20,00 €");
+
+    await wrapper.find(".total-cost-title-button").trigger("click");
+    await flushPromises();
+
+    expect(wrapper.find(".v-expansion-panel").classes()).not.toContain("v-expansion-panel--active");
+    expect(wrapper.find(".total-cost-title-button-label").text()).toBe("jährliche");
+    expect(wrapper.find(".total-cost-ticker-active").text()).toBe("240,00 €");
+    expect(wrapper.find(".total-cost-summary").exists()).toBe(true);
+  });
+
   test("shows a single non-zero currency without ticker animation even if a 0.00 currency exists", async () => {
     const repo = createRepository(() =>
-      Promise.resolve({ totals: { EUR: "20.00", USD: "0.00" } }),
+      Promise.resolve({ totals: { EUR: { monthly: "20.00", yearly: "240.00" }, USD: { monthly: "0.00", yearly: "0.00" } } }),
     );
     const wrapper = await mountOverview(repo);
 
@@ -180,7 +198,7 @@ describe("TotalCostAccordion on OverviewView", () => {
 
   test("rotates through multiple non-zero currencies on an interval and updates dot indicators", async () => {
     const repo = createRepository(() =>
-      Promise.resolve({ totals: { EUR: "20.00", USD: "12.50" } }),
+      Promise.resolve({ totals: { EUR: { monthly: "20.00", yearly: "240.00" }, USD: { monthly: "12.50", yearly: "150.00" } } }),
     );
     const wrapper = await mountOverview(repo);
 
@@ -204,7 +222,7 @@ describe("TotalCostAccordion on OverviewView", () => {
 
   test("pauses rotation while hovering or holding with touch and resumes on release", async () => {
     const repo = createRepository(() =>
-      Promise.resolve({ totals: { EUR: "20.00", USD: "12.50" } }),
+      Promise.resolve({ totals: { EUR: { monthly: "20.00", yearly: "240.00" }, USD: { monthly: "12.50", yearly: "150.00" } } }),
     );
     const wrapper = await mountOverview(repo);
     const tickerGroup = wrapper.find(".total-cost-ticker-group");
@@ -241,7 +259,7 @@ describe("TotalCostAccordion on OverviewView", () => {
 
   test("hides the header summary when expanded and displays all currencies in the breakdown", async () => {
     const repo = createRepository(() =>
-      Promise.resolve({ totals: { EUR: "20.00", USD: "12.50", GBP: "0.00" } }),
+      Promise.resolve({ totals: { EUR: { monthly: "20.00", yearly: "240.00" }, USD: { monthly: "12.50", yearly: "150.00" }, GBP: { monthly: "0.00", yearly: "0.00" } } }),
     );
     const wrapper = await mountOverview(repo);
 
@@ -255,19 +273,35 @@ describe("TotalCostAccordion on OverviewView", () => {
     expect(wrapper.find(".total-cost-title").text()).toBe("Gesamtkosten");
     expect(wrapper.find(".total-cost-summary").exists()).toBe(false);
 
-    // Body shows all currencies including 0,00
-    const breakdownText = wrapper.find(".total-cost-breakdown").text();
+    let breakdownText = wrapper.find(".total-cost-breakdown").text();
     expect(breakdownText).toContain("EUR");
     expect(breakdownText).toContain("20,00 €");
     expect(breakdownText).toContain("USD");
     expect(breakdownText).toContain("12,50 $");
     expect(breakdownText).toContain("GBP");
     expect(breakdownText).toContain("0,00 £");
+
+    const periodButtons = wrapper.findAll(".total-cost-period-btn");
+    expect(periodButtons.map((button) => button.text())).toEqual(["Monatlich", "Jährlich"]);
+    expect(periodButtons[0]!.classes()).toContain("total-cost-period-btn--active");
+
+    await periodButtons[1]!.trigger("click");
+    await flushPromises();
+
+    expect(periodButtons[1]!.classes()).toContain("total-cost-period-btn--active");
+    expect(periodButtons[0]!.classes()).not.toContain("total-cost-period-btn--active");
+    expect(wrapper.find(".v-expansion-panel").classes()).toContain("v-expansion-panel--active");
+    expect(wrapper.find(".total-cost-title-button-label").text()).toBe("jährliche");
+
+    breakdownText = wrapper.find(".total-cost-breakdown").text();
+    expect(breakdownText).toContain("240,00 €");
+    expect(breakdownText).toContain("150,00 $");
+    expect(breakdownText).toContain("0,00 £");
   });
 
   test("resets the rotation cycle when the accordion is opened and closed repeatedly", async () => {
     const repo = createRepository(() =>
-      Promise.resolve({ totals: { EUR: "20.00", USD: "12.50" } }),
+      Promise.resolve({ totals: { EUR: { monthly: "20.00", yearly: "240.00" }, USD: { monthly: "12.50", yearly: "150.00" } } }),
     );
     const wrapper = await mountOverview(repo);
     const title = wrapper.find(".v-expansion-panel-title");
