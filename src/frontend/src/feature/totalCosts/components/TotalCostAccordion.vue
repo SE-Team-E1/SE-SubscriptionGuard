@@ -14,7 +14,12 @@ const props = withDefaults(
   },
 );
 
-const { totals, nonZeroTotals, isLoading, hasError, loadTotalCosts } = useTotalCosts();
+const { totals, nonZeroTotals, isLoading, hasError, period, periodLabel, loadTotalCosts, setPeriod, iteratePeriod } = useTotalCosts();
+
+const periodOptions = [
+  { value: "monthly", label: "Monatlich" },
+  { value: "yearly", label: "Jährlich" },
+] as const;
 
 const isNonExpandable = computed(
   () => isLoading.value || hasError.value || totals.value.length <= 1,
@@ -68,7 +73,16 @@ onMounted(() => {
       :hide-actions="isNonExpandable"
     >
       <div class="total-cost-header">
-        <span class="total-cost-title">Gesamtkosten</span>
+        <v-btn
+          variant="plain"
+          :ripple="false"
+          class="total-cost-title-button"
+          :aria-label="`Zeitraum wechseln, aktuell ${periodLabel} Gesamtkosten`"
+          @click.stop="iteratePeriod"
+        >
+          <span class="total-cost-title-button-label">{{ periodLabel }}</span>
+          <span class="total-cost-title">Gesamtkosten</span>
+        </v-btn>
 
         <div v-if="!expanded" class="total-cost-summary">
           <v-progress-circular
@@ -154,6 +168,20 @@ onMounted(() => {
     </v-expansion-panel-title>
 
     <v-expansion-panel-text>
+      <div class="total-cost-period-bar" role="group" aria-label="Zeitraum">
+        <button
+          v-for="option in periodOptions"
+          :key="option.value"
+          type="button"
+          class="total-cost-period-btn"
+          :class="{ 'total-cost-period-btn--active': period === option.value }"
+          :aria-pressed="period === option.value"
+          @click="setPeriod(option.value)"
+        >
+          {{ option.label }}
+        </button>
+      </div>
+
       <v-list density="compact" class="total-cost-breakdown pa-0">
         <v-list-item
           v-for="item in totals"
@@ -180,9 +208,81 @@ onMounted(() => {
   padding-inline-end: 8px;
 }
 
+.total-cost-title-button {
+  height: auto;
+  min-width: 0;
+  margin-inline-start: -8px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  opacity: 1;
+  color: rgb(var(--v-theme-on-surface));
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.total-cost-title-button :deep(.v-btn__content) {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  white-space: normal;
+  line-height: 1.15;
+  opacity: 1;
+}
+
+.total-cost-title-button :deep(.v-btn__overlay) {
+  background-color: rgb(var(--v-theme-on-surface));
+  opacity: 0;
+}
+
+.total-cost-title-button:hover :deep(.v-btn__overlay),
+.total-cost-title-button:focus-visible :deep(.v-btn__overlay) {
+  opacity: 0.06;
+}
+
+.total-cost-title-button-label {
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.1;
+  color: rgba(var(--v-theme-on-surface), 0.55);
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+
 .total-cost-title {
   font-weight: 600;
   font-size: 1rem;
+  line-height: 1.2;
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.total-cost-period-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.total-cost-period-btn {
+  border: none;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: rgb(var(--v-theme-on-surface));
+  background-color: rgba(var(--v-theme-primary), 0.08);
+  border-radius: 8px;
+  min-height: 1.8em;
+  padding: 4px 12px;
+}
+
+.total-cost-period-btn:hover {
+  background-color: rgba(var(--v-theme-primary), 0.14);
+}
+
+.total-cost-period-btn--active {
+  background-color: rgba(var(--v-theme-primary), 0.18);
+  color: rgb(var(--v-theme-primary));
 }
 
 .total-cost-summary {
