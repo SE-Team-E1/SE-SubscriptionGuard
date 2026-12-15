@@ -16,6 +16,12 @@ export interface Price {
   currency: Currency;
 }
 
+export interface TotalCost {
+  currency: Currency;
+  monthly: number;
+  yearly: number;
+}
+
 export interface Rating {
   value: number;
 }

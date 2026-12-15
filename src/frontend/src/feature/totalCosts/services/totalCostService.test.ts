@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 import { Currency, RenewalPeriodUnitEnum } from "@/domain/domain";
 import { MockedSubscriptionRepository } from "@/repository/subscriptions/mockedRepositories";
 import type { RestTotalCostsDTO } from "@/repository/totalCosts/dto/totalCostDto";
-import { mapTotalCostsDTOToPrices } from "@/repository/totalCosts/mapper/totalCostMapper";
+import { mapTotalCostsDTO } from "@/repository/totalCosts/mapper/totalCostMapper";
 import { MockedTotalCostRepository } from "@/repository/totalCosts/mockedRepositories";
 import type { TotalCostRepository } from "@/repository/totalCosts/repositories";
 import { TotalCostService } from "./totalCostService";
@@ -13,47 +13,57 @@ function stubTotalCostRepository(dto: RestTotalCostsDTO): TotalCostRepository {
   };
 }
 
-describe("mapTotalCostsDTOToPrices", () => {
+function amounts(monthly: string, yearly: string) {
+  return { monthly, yearly };
+}
+
+describe("mapTotalCostsDTO", () => {
   test("returns an empty array for empty totals", () => {
-    expect(mapTotalCostsDTOToPrices({ totals: {} })).toEqual([]);
+    expect(mapTotalCostsDTO({ totals: {} })).toEqual([]);
   });
 
   test("maps valid multi-currency totals with each currency appearing once", () => {
-    const result = mapTotalCostsDTOToPrices({
+    const result = mapTotalCostsDTO({
       totals: {
-        EUR: "20.00",
-        USD: "12.50",
-        GBP: "0.00",
+        EUR: amounts("20.00", "240.00"),
+        USD: amounts("12.50", "150.00"),
+        GBP: amounts("0.00", "0.00"),
       },
     });
 
     expect(result).toEqual([
-      { currency: Currency.EUR, amount: 20 },
-      { currency: Currency.USD, amount: 12.5 },
-      { currency: Currency.GBP, amount: 0 },
+      { currency: Currency.EUR, monthly: 20, yearly: 240 },
+      { currency: Currency.USD, monthly: 12.5, yearly: 150 },
+      { currency: Currency.GBP, monthly: 0, yearly: 0 },
     ]);
     expect(new Set(result.map((entry) => entry.currency)).size).toBe(result.length);
   });
 
-  test.each(["-0.01", "-10.00", "-100"])("rejects negative amount %s", (amount) => {
-    expect(() => mapTotalCostsDTOToPrices({ totals: { EUR: amount } })).toThrow(
-      `Invalid total cost amount for EUR: ${amount}`,
+  test.each(["-0.01", "-10.00", "-100"])("rejects negative monthly amount %s", (amount) => {
+    expect(() => mapTotalCostsDTO({ totals: { EUR: amounts(amount, "0.00") } })).toThrow(
+      `Invalid total cost amount for EUR monthly: ${amount}`,
+    );
+  });
+
+  test.each(["-0.01", "-10.00"])("rejects negative yearly amount %s", (amount) => {
+    expect(() => mapTotalCostsDTO({ totals: { EUR: amounts("0.00", amount) } })).toThrow(
+      `Invalid total cost amount for EUR yearly: ${amount}`,
     );
   });
 
   test.each(["", " ", "abc", "NaN", "Infinity", "12.345", "12,50", ".34", ",34", ".3", ",3"])(
-    "rejects malformed amount %s",
+    "rejects malformed monthly amount %s",
     (amount) => {
-      expect(() => mapTotalCostsDTOToPrices({ totals: { EUR: amount } })).toThrow(
-        `Invalid total cost amount for EUR: ${amount}`,
+      expect(() => mapTotalCostsDTO({ totals: { EUR: amounts(amount, "0.00") } })).toThrow(
+        `Invalid total cost amount for EUR monthly: ${amount}`,
       );
     },
   );
 
   test.each(["CHF", "eur", ""])("rejects unsupported currency %s", (currency) => {
-    expect(() => mapTotalCostsDTOToPrices({ totals: { [currency]: "10.00" } })).toThrow(
-      `Unsupported currency in total costs: ${currency}`,
-    );
+    expect(() =>
+      mapTotalCostsDTO({ totals: { [currency]: amounts("10.00", "120.00") } }),
+    ).toThrow(`Unsupported currency in total costs: ${currency}`);
   });
 });
 
@@ -102,8 +112,8 @@ describe("TotalCostService", () => {
     const service = new TotalCostService(new MockedTotalCostRepository(subscriptionRepo));
 
     await expect(service.execute()).resolves.toEqual([
-      { currency: Currency.EUR, amount: 20 },
-      { currency: Currency.USD, amount: 12.5 },
+      { currency: Currency.EUR, monthly: 20, yearly: 240 },
+      { currency: Currency.USD, monthly: 12.5, yearly: 150 },
     ]);
   });
 
@@ -121,7 +131,9 @@ describe("TotalCostService", () => {
   });
 
   test("wraps validation failures for negative amounts with a cause", async () => {
-    const service = new TotalCostService(stubTotalCostRepository({ totals: { EUR: "-5.00" } }));
+    const service = new TotalCostService(
+      stubTotalCostRepository({ totals: { EUR: { monthly: "-5.00", yearly: "0.00" } } }),
+    );
 
     const error: unknown = await service.execute().catch((e: unknown) => e);
     expect(error).toBeInstanceOf(Error);

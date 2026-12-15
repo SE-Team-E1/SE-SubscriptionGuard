@@ -33,7 +33,14 @@ describe('RestTotalCostRepository', () => {
   test('sends the bearer token and returns validated totals', async () => {
     // Arrange
     fetchMock.mockImplementation(() =>
-      Promise.resolve(jsonResponse(200, { totals: { EUR: '20.00', USD: '12.50' } })),
+      Promise.resolve(
+        jsonResponse(200, {
+          totals: {
+            EUR: { monthly: '20.00', yearly: '240.00' },
+            USD: { monthly: '12.50', yearly: '150.00' },
+          },
+        }),
+      ),
     )
     const repo = new RestTotalCostRepository(() => ACCESS_TOKEN)
 
@@ -41,7 +48,12 @@ describe('RestTotalCostRepository', () => {
     const result = await repo.getTotalCosts()
 
     // Assert
-    expect(result).toEqual({ totals: { EUR: '20.00', USD: '12.50' } })
+    expect(result).toEqual({
+      totals: {
+        EUR: { monthly: '20.00', yearly: '240.00' },
+        USD: { monthly: '12.50', yearly: '150.00' },
+      },
+    })
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(requestOf(0).url).toBe('/api/subscriptions/total-costs/')
     expect(requestOf(0).headers.get('Authorization')).toBe(`Bearer ${ACCESS_TOKEN}`)
@@ -80,7 +92,7 @@ describe('RestTotalCostRepository', () => {
   test('fails with a cause when the payload shape is invalid', async () => {
     // Arrange
     fetchMock.mockImplementation(() =>
-      Promise.resolve(jsonResponse(200, { totals: { EUR: 20 } })),
+      Promise.resolve(jsonResponse(200, { totals: { EUR: { monthly: '20.00' } } })),
     )
     const repo = new RestTotalCostRepository(() => ACCESS_TOKEN)
 

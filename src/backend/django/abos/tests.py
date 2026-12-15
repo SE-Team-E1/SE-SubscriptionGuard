@@ -431,6 +431,8 @@ class SubscriptionSerializerTest(TestCase):
 
 class TotalCostsViewTest(TestCase):
 
+    URL = "/api/subscriptions/total-costs/"
+
     def setUp(self):
         self.client = APIClient()
         self.user = User.objects.create_user(username="total-costs-user", password="test-password")
@@ -438,7 +440,8 @@ class TotalCostsViewTest(TestCase):
         self.provider = Provider.objects.create(id="total-costs-provider", name="Provider")
         self.category = Category.objects.create(id="total-costs-category", name="Category", icon="icon")
 
-    def _create_subscription(self, subscription_id, user, amount, currency):
+    def _create_subscription(self, subscription_id, user, amount, currency="EUR",
+                             renewal_amount=1, renewal_unit="months"):
         subscription = Subscription.objects.create(
             id=subscription_id,
             createdAt="2024-01-01T00:00:00Z",
@@ -446,8 +449,8 @@ class TotalCostsViewTest(TestCase):
             providerId=self.provider,
             price=amount,
             price_currency=currency,
-            renewal_amount=1,
-            renewal_unit="months",
+            renewal_amount=renewal_amount,
+            renewal_unit=renewal_unit,
             bookingDate="2024-01-15",
             user=user,
         )
@@ -458,7 +461,7 @@ class TotalCostsViewTest(TestCase):
         # Arrange: Client ist nicht authentifiziert (siehe setUp)
 
         # Act
-        response = self.client.get("/api/subscriptions/total-costs/")
+        response = self.client.get(self.URL)
 
         # Assert
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
@@ -468,11 +471,102 @@ class TotalCostsViewTest(TestCase):
         self.client.force_authenticate(user=self.user)
 
         # Act
-        response = self.client.get("/api/subscriptions/total-costs/")
+        response = self.client.get(self.URL)
 
         # Assert
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.json(), {"totals": {}})
+
+    def test_monthly_subscription(self):
+        # Arrange
+        self._create_subscription("monthly", self.user, "9.99")
+        self.client.force_authenticate(user=self.user)
+
+        # Act
+        response = self.client.get(self.URL)
+
+        # Assert
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json(), {"totals": {"EUR": {"monthly": "9.99", "yearly": "119.88"}}})
+
+    def test_yearly_subscription(self):
+        # Arrange
+        self._create_subscription("yearly", self.user, "120.00", renewal_unit="years")
+        self.client.force_authenticate(user=self.user)
+
+        # Act
+        response = self.client.get(self.URL)
+
+        # Assert
+        self.assertEqual(response.json(), {"totals": {"EUR": {"monthly": "10.00", "yearly": "120.00"}}})
+
+    def test_weekly_subscription(self):
+        # Arrange
+        self._create_subscription("weekly", self.user, "10.00", renewal_unit="weeks")
+        self.client.force_authenticate(user=self.user)
+
+        # Act
+        response = self.client.get(self.URL)
+
+        # Assert: 52 Wochen pro Jahr
+        self.assertEqual(response.json(), {"totals": {"EUR": {"monthly": "43.33", "yearly": "520.00"}}})
+
+    def test_daily_subscription(self):
+        # Arrange
+        self._create_subscription("daily", self.user, "1.00", renewal_unit="days")
+        self.client.force_authenticate(user=self.user)
+
+        # Act
+        response = self.client.get(self.URL)
+
+        # Assert: 365 Tage pro Jahr
+        self.assertEqual(response.json(), {"totals": {"EUR": {"monthly": "30.42", "yearly": "365.00"}}})
+
+    def test_renewal_amount_divides_cost(self):
+        # Arrange: Abrechnung alle 3 Monate
+        self._create_subscription("quarterly", self.user, "30.00", renewal_amount=3)
+        self.client.force_authenticate(user=self.user)
+
+        # Act
+        response = self.client.get(self.URL)
+
+        # Assert
+        self.assertEqual(response.json(), {"totals": {"EUR": {"monthly": "10.00", "yearly": "120.00"}}})
+
+    def test_sums_different_renewal_intervals(self):
+        # Arrange
+        self._create_subscription("monthly", self.user, "10.00")
+        self._create_subscription("yearly", self.user, "120.00", renewal_unit="years")
+        self.client.force_authenticate(user=self.user)
+
+        # Act
+        response = self.client.get(self.URL)
+
+        # Assert
+        self.assertEqual(response.json(), {"totals": {"EUR": {"monthly": "20.00", "yearly": "240.00"}}})
+
+    def test_rounds_only_the_sum(self):
+        # Arrange: je 173,333... € pro Jahr; einzeln gerundet wären es 346,66 €
+        self._create_subscription("first", self.user, "10.00", renewal_amount=3, renewal_unit="weeks")
+        self._create_subscription("second", self.user, "10.00", renewal_amount=3, renewal_unit="weeks")
+        self.client.force_authenticate(user=self.user)
+
+        # Act
+        response = self.client.get(self.URL)
+
+        # Assert
+        self.assertEqual(response.json(), {"totals": {"EUR": {"monthly": "28.89", "yearly": "346.67"}}})
+
+    def test_subscription_without_renewal_counts_as_monthly(self):
+        # Arrange: Altdaten ohne Abrechnungszyklus
+        self._create_subscription("legacy", self.user, "5.00", renewal_amount=None, renewal_unit="")
+        self.client.force_authenticate(user=self.user)
+
+        # Act
+        response = self.client.get(self.URL)
+
+        # Assert
+        self.assertEqual(response.json(), {"totals": {"EUR": {"monthly": "5.00", "yearly": "60.00"}}})
 
     def test_sums_subscriptions_by_currency(self):
         # Arrange
@@ -482,14 +576,14 @@ class TotalCostsViewTest(TestCase):
         self.client.force_authenticate(user=self.user)
 
         # Act
-        response = self.client.get("/api/subscriptions/total-costs/")
+        response = self.client.get(self.URL)
 
         # Assert
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.json(), {
             "totals": {
-                "EUR": "20.00",
-                "USD": "12.50",
+                "EUR": {"monthly": "20.00", "yearly": "240.00"},
+                "USD": {"monthly": "12.50", "yearly": "150.00"},
             }
         })
 
@@ -500,8 +594,8 @@ class TotalCostsViewTest(TestCase):
         self.client.force_authenticate(user=self.user)
 
         # Act
-        response = self.client.get("/api/subscriptions/total-costs/")
+        response = self.client.get(self.URL)
 
         # Assert
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.json(), {"totals": {"EUR": "9.99"}})
+        self.assertEqual(response.json(), {"totals": {"EUR": {"monthly": "9.99", "yearly": "119.88"}}})
