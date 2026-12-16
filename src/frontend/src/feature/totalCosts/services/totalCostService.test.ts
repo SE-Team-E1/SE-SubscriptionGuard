@@ -68,6 +68,15 @@ describe("mapTotalCostsDTO", () => {
     },
   );
 
+  test.each(["", " ", "abc", "NaN", "Infinity", "12.345", "12,50", ".34", ",34", ".3", ",3"])(
+    "rejects malformed yearly amount %s",
+    (amount) => {
+      expect(() => mapTotalCostsDTO({ totals: { EUR: amounts("0.00", amount) } })).toThrow(
+        `Invalid total cost amount for EUR ${TotalCostPeriodUnitEnum.YEARLY}: ${amount}`,
+      );
+    },
+  );
+
   test.each(["CHF", "eur", ""])("rejects unsupported currency %s", (currency) => {
     expect(() =>
       mapTotalCostsDTO({ totals: { [currency]: amounts("10.00", "120.00") } }),
