@@ -59,11 +59,20 @@ describe("mapTotalCostsDTO", () => {
     );
   });
 
-  test.each(["", " ", "abc", "NaN", "Infinity", "12.345", "12,50"])(
+  test.each(["", " ", "abc", "NaN", "Infinity", "12.345", "12,50", ".34", ",34", ".3", ",3"])(
     "rejects malformed monthly amount %s",
     (amount) => {
       expect(() => mapTotalCostsDTO({ totals: { EUR: amounts(amount, "0.00") } })).toThrow(
         `Invalid total cost amount for EUR ${TotalCostPeriodUnitEnum.MONTHLY}: ${amount}`,
+      );
+    },
+  );
+
+  test.each(["", " ", "abc", "NaN", "Infinity", "12.345", "12,50", ".34", ",34", ".3", ",3"])(
+    "rejects malformed yearly amount %s",
+    (amount) => {
+      expect(() => mapTotalCostsDTO({ totals: { EUR: amounts("0.00", amount) } })).toThrow(
+        `Invalid total cost amount for EUR ${TotalCostPeriodUnitEnum.YEARLY}: ${amount}`,
       );
     },
   );
