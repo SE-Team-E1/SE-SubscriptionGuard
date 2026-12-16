@@ -6,6 +6,12 @@ export enum RenewalPeriodUnitEnum {
 }
 export type RenewalPeriodUnit = RenewalPeriodUnitEnum
 
+export enum TotalCostPeriodUnitEnum {
+  MONTHLY = "monthly",
+  YEARLY = "yearly",
+}
+export type TotalCostPeriodUnit = TotalCostPeriodUnitEnum
+
 export interface RenewalPeriod {
   amount: number;
   unit: RenewalPeriodUnit;
@@ -14,6 +20,12 @@ export interface RenewalPeriod {
 export interface Price {
   amount: number;
   currency: Currency;
+}
+
+export interface TotalCost {
+  currency: Currency;
+  [TotalCostPeriodUnitEnum.MONTHLY]: number;
+  [TotalCostPeriodUnitEnum.YEARLY]: number;
 }
 
 export interface Rating {
