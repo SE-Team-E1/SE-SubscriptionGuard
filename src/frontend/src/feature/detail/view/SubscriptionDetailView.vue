@@ -2,10 +2,10 @@
 import { computed } from 'vue'
 import type { Subscription } from '@/domain/subscriptionModel'
 import {
-  formatDateOnly,
+  formatGermanDate,
+  formatGermanDateAtUTC,
   formatPrice,
   formatRenewal,
-  formatTimestampDate,
 } from '@/feature/detail/format'
 import {
   mdiAccountOutline,
@@ -23,62 +23,78 @@ const props = defineProps<{
 
 const NOT_SPECIFIED = 'nicht angegeben'
 
-const name = computed(() => props.subscription?.name.trim() || '')
-const providerName = computed(() => props.subscription?.provider.name.trim() || '')
+const name = computed(() => props.subscription?.name?.trim() || '')
+const providerName = computed(() => props.subscription?.provider?.name?.trim() || '')
 </script>
 
 <template>
   <!-- The app bar title comes from the route meta (pageTitle) and is rendered in App.vue.
        It stays fixed: the bar has a fixed height, long subscription names would overflow it. -->
   <div class="screen">
-    <p v-if="!subscription" class="empty-state">Kein Abonnement ausgewählt.</p>
+    <p v-if="!subscription" class="opacity-70">Kein Abonnement ausgewählt.</p>
 
-    <dl v-else class="details">
-      <div class="detail-row">
-        <dt><v-icon :icon="mdiTagOutline" size="small" />Name</dt>
-        <dd :class="{ 'not-specified': !name }">{{ name || NOT_SPECIFIED }}</dd>
-      </div>
+    <dl v-else class="d-flex flex-column ga-3 ma-0">
+      <v-card variant="outlined" rounded="lg" class="pa-3">
+        <dt class="d-flex align-center ga-2 text-body-2 opacity-70">
+          <v-icon :icon="mdiTagOutline" size="small" />Name
+        </dt>
+        <dd class="text-h6 text-break" :class="{ 'text-medium-emphasis font-italic': !name }">
+          {{ name || NOT_SPECIFIED }}
+        </dd>
+      </v-card>
 
-      <div class="detail-row">
-        <dt><v-icon :icon="mdiCashMultiple" size="small" />Kosten</dt>
-        <dd>{{ formatPrice(subscription.price) }}</dd>
-      </div>
+      <v-card variant="outlined" rounded="lg" class="pa-3">
+        <dt class="d-flex align-center ga-2 text-body-2 opacity-70">
+          <v-icon :icon="mdiCashMultiple" size="small" />Kosten
+        </dt>
+        <dd class="text-h6">{{ formatPrice(subscription.price) }}</dd>
+      </v-card>
 
-      <div class="detail-row">
-        <dt><v-icon :icon="mdiCalendarOutline" size="small" />Datum</dt>
-        <dd>{{ formatDateOnly(subscription.bookingDate) }}</dd>
-      </div>
+      <v-card variant="outlined" rounded="lg" class="pa-3">
+        <dt class="d-flex align-center ga-2 text-body-2 opacity-70">
+          <v-icon :icon="mdiCalendarOutline" size="small" />Datum
+        </dt>
+        <dd class="text-h6">{{ formatGermanDateAtUTC(subscription.bookingDate) }}</dd>
+      </v-card>
 
-      <div class="detail-row">
-        <dt><v-icon :icon="mdiAccountOutline" size="small" />Vertragspartner</dt>
-        <dd :class="{ 'not-specified': !providerName }">{{ providerName || NOT_SPECIFIED }}</dd>
-      </div>
+      <v-card variant="outlined" rounded="lg" class="pa-3">
+        <dt class="d-flex align-center ga-2 text-body-2 opacity-70">
+          <v-icon :icon="mdiAccountOutline" size="small" />Vertragspartner
+        </dt>
+        <dd
+          class="text-h6 text-break"
+          :class="{ 'text-medium-emphasis font-italic': !providerName }"
+        >
+          {{ providerName || NOT_SPECIFIED }}
+        </dd>
+      </v-card>
 
-      <div class="detail-row">
-        <dt><v-icon :icon="mdiClockOutline" size="small" />Intervall</dt>
-        <dd>{{ formatRenewal(subscription.renewal) }}</dd>
-      </div>
+      <v-card variant="outlined" rounded="lg" class="pa-3">
+        <dt class="d-flex align-center ga-2 text-body-2 opacity-70">
+          <v-icon :icon="mdiClockOutline" size="small" />Intervall
+        </dt>
+        <dd class="text-h6">{{ formatRenewal(subscription.renewal) }}</dd>
+      </v-card>
 
-      <div class="detail-row">
-        <dt><v-icon :icon="mdiTagMultipleOutline" size="small" />Kategorien</dt>
-        <dd v-if="subscription.categories.length" class="category-pills">
-          <v-chip
-            v-for="category in subscription.categories"
-            :key="category.id.value"
-            size="small"
-            class="category-pill"
-          >
+      <v-card variant="outlined" rounded="lg" class="pa-3">
+        <dt class="d-flex align-center ga-2 text-body-2 opacity-70">
+          <v-icon :icon="mdiTagMultipleOutline" size="small" />Kategorien
+        </dt>
+        <dd v-if="subscription.categories.length" class="d-flex flex-wrap ga-2">
+          <v-chip v-for="category in subscription.categories" :key="category.id.value">
             <v-icon v-if="category.icon" :icon="category.icon" size="x-small" start />
             {{ category.name }}
           </v-chip>
         </dd>
-        <dd v-else class="not-specified">{{ NOT_SPECIFIED }}</dd>
-      </div>
+        <dd v-else class="text-h6 text-medium-emphasis font-italic">{{ NOT_SPECIFIED }}</dd>
+      </v-card>
 
-      <div class="detail-row">
-        <dt><v-icon :icon="mdiCalendarPlus" size="small" />Erstellt am</dt>
-        <dd>{{ formatTimestampDate(subscription.createdAt) }}</dd>
-      </div>
+      <v-card variant="outlined" rounded="lg" class="pa-3">
+        <dt class="d-flex align-center ga-2 text-body-2 opacity-70">
+          <v-icon :icon="mdiCalendarPlus" size="small" />Erstellt am
+        </dt>
+        <dd class="text-h6">{{ formatGermanDate(subscription.createdAt) }}</dd>
+      </v-card>
     </dl>
   </div>
 </template>
@@ -86,59 +102,5 @@ const providerName = computed(() => props.subscription?.provider.name.trim() || 
 <style scoped>
 .screen {
   padding: 8px var(--horizontal-screen-padding) 88px;
-}
-
-.empty-state {
-  opacity: 0.7;
-}
-
-.details {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin: 0;
-}
-
-.detail-row {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px;
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  background: var(--color-background-mute);
-}
-
-dt {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  opacity: 0.7;
-}
-
-dd {
-  margin: 0;
-  font-size: 18px;
-  color: var(--color-heading);
-  overflow-wrap: anywhere;
-}
-
-.not-specified {
-  opacity: 0.6;
-  font-style: italic;
-}
-
-.category-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.category-pill {
-  background: var(--color-background);
-  color: var(--color-text);
-  font-size: 16px;
-  padding: 8px 16px;
 }
 </style>
