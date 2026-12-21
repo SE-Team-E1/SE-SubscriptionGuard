@@ -1,11 +1,14 @@
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError
 from django.test import TestCase
 from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 from rest_framework.renderers import JSONRenderer
 from rest_framework import status
 from unittest.mock import patch
+from decimal import Decimal
 import json
-from .models import Subscription, Provider, Category
+from .models import Subscription, Provider, Category, Limit
 from .serializers import SubscriptionSerializer
 import datetime
 
@@ -599,3 +602,93 @@ class TotalCostsViewTest(TestCase):
         # Assert
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.json(), {"totals": {"EUR": {"monthly": "9.99", "yearly": "119.88"}}})
+
+
+class LimitModelTest(TestCase):
+
+    def setUp(self):
+        self.user = User.objects.create_user(username="limit-model-user", password="test-password")
+        self.cat_streaming = Category.objects.create(id="limit-cat-1", name="Streaming", icon="🎬")
+        self.cat_music = Category.objects.create(id="limit-cat-2", name="Music", icon="🎵")
+        self.created_at = datetime.datetime(2026, 12, 21, 9, 30, tzinfo=datetime.timezone.utc)
+
+    def _create_limit(self, limit_id, unit="EUR", quantity=Decimal("40.00"), period="monthly", categories=None):
+        limit = Limit.objects.create(
+            id=limit_id,
+            user=self.user,
+            createdAt=self.created_at,
+            unit=unit,
+            quantity=quantity,
+            period=period,
+        )
+        if categories:
+            limit.categories.set(categories)
+        return limit
+
+    def test_quantity_zero_violates_db_constraint(self):
+        with self.assertRaises(IntegrityError):
+            self._create_limit("limit-zero", quantity=Decimal("0.00"))
+
+    def test_negative_quantity_violates_db_constraint(self):
+        with self.assertRaises(IntegrityError):
+            self._create_limit("limit-neg", quantity=Decimal("-5.00"))
+
+    def test_count_unit_with_decimal_quantity_fails_full_clean(self):
+        limit = Limit(
+            id="limit-frac-count",
+            user=self.user,
+            createdAt=self.created_at,
+            unit=Limit.UNIT_COUNT,
+            quantity=Decimal("2.50"),
+            period=Limit.Period.MONTHLY,
+        )
+        with self.assertRaises(ValidationError) as ctx:
+            limit.full_clean()
+        self.assertIn("quantity", ctx.exception.message_dict)
+
+    def test_count_unit_with_whole_quantity_passes_full_clean(self):
+        limit = Limit(
+            id="limit-whole-count",
+            user=self.user,
+            createdAt=self.created_at,
+            unit=Limit.UNIT_COUNT,
+            quantity=Decimal("3.00"),
+            period=Limit.Period.YEARLY,
+        )
+        limit.full_clean()
+
+    def test_deleting_only_linked_category_deletes_limit(self):
+        limit = self._create_limit("limit-single-cat", categories=[self.cat_streaming])
+
+        self.cat_streaming.delete()
+
+        self.assertFalse(Limit.objects.filter(id=limit.id).exists())
+
+    def test_deleting_one_of_multiple_linked_categories_keeps_limit(self):
+        limit = self._create_limit(
+            "limit-multi-cat",
+            categories=[self.cat_streaming, self.cat_music],
+        )
+
+        self.cat_music.delete()
+
+        self.assertTrue(Limit.objects.filter(id=limit.id).exists())
+        self.assertEqual(list(limit.categories.values_list("id", flat=True)), [self.cat_streaming.id])
+
+    def test_bulk_deleting_all_linked_categories_deletes_limit(self):
+        limit = self._create_limit(
+            "limit-bulk-cat",
+            categories=[self.cat_streaming, self.cat_music],
+        )
+
+        Category.objects.filter(id__in=[self.cat_streaming.id, self.cat_music.id]).delete()
+
+        self.assertFalse(Limit.objects.filter(id=limit.id).exists())
+
+    def test_deleting_category_does_not_delete_all_categories_limit(self):
+        limit = self._create_limit("limit-all-cats", categories=None)
+
+        self.cat_streaming.delete()
+
+        self.assertTrue(Limit.objects.filter(id=limit.id).exists())
+        self.assertEqual(limit.categories.count(), 0)
