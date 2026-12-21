@@ -20,6 +20,10 @@ export class MockedSubscriptionRepository implements SubscriptionRepository {
     return Promise.resolve([...this.subscriptions]);
   }
 
+  findById(id: string): Promise<RestSubscriptionDTO | undefined> {
+    return Promise.resolve(this.subscriptions.find((subscription) => subscription.id === id));
+  }
+
   insert(subscription: RestSubscriptionDTO): Promise<RestSubscriptionDTO> {
     this.subscriptions.push(subscription);
     return Promise.resolve(subscription);
