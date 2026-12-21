@@ -143,6 +143,16 @@ class LimitSerializer(serializers.ModelSerializer):
       "categoriesId",
     ]
 
+  def validate_id(self, value):
+    if self.instance is not None and value != self.instance.pk:
+      raise serializers.ValidationError("The limit ID cannot be changed.")
+    return value
+
+  def validate_createdAt(self, value):
+    if self.instance is not None and value != self.instance.createdAt:
+      raise serializers.ValidationError("The creation timestamp cannot be changed.")
+    return value
+
   """
   Validates the categoriesId field so its either null or contains at least one category ID in the list.
   The state of an empty category list is invalid, because a limit just works when categories are set as filter
