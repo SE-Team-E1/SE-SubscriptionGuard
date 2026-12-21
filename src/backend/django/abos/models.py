@@ -18,6 +18,18 @@ class Currency(models.TextChoices):
   GBP = "GBP", "British Pound"
 
 
+class RenewalUnit(models.TextChoices):
+  DAYS = "days", "Tage"
+  WEEKS = "weeks", "Wochen"
+  MONTHS = "months", "Monate"
+  YEARS = "years", "Jahre"
+
+
+class AggregationPeriod(models.TextChoices):
+  MONTHLY = "monthly", "Monthly"
+  YEARLY = "yearly", "Yearly"
+
+
 class Category(models.Model):
   id = models.CharField(primary_key=True)
   name = models.CharField()
@@ -53,14 +65,10 @@ class Subscription(models.Model):
   providerId = models.ForeignKey(Provider, on_delete=models.CASCADE)
   categoryIds = models.ManyToManyField(Category)
   price = MoneyField(max_digits=10, decimal_places=2, default_currency="EUR")
-  NOTICE_UNIT_CHOICES = [
-    ('days', 'Tage'),
-    ('weeks', 'Wochen'),
-    ('months', 'Monate'),
-    ('years', 'Jahre'),
-  ]
   renewal_amount = models.PositiveSmallIntegerField(null=True, blank=True, help_text='Zahl z.B. 3')
-  renewal_unit = models.CharField(max_length=10, choices=NOTICE_UNIT_CHOICES, default='months', blank=True)
+  renewal_unit = models.CharField(
+    max_length=10, choices=RenewalUnit.choices, default=RenewalUnit.MONTHS.value, blank=True,
+  )
   bookingDate = models.DateField(null=True, blank=True)
 
 
@@ -70,10 +78,6 @@ class Limit(models.Model):
     (UNIT_COUNT, "Count"),
     *Currency.choices,
   ]
-
-  class Period(models.TextChoices):
-    MONTHLY = "monthly", "Monthly"
-    YEARLY = "yearly", "Yearly"
 
   id = models.CharField(primary_key=True)
   user = models.ForeignKey(
@@ -88,7 +92,7 @@ class Limit(models.Model):
     decimal_places=2,
     validators=[MinValueValidator(Decimal("0.01"))],
   )
-  period = models.CharField(max_length=10, choices=Period.choices)
+  period = models.CharField(max_length=10, choices=AggregationPeriod.choices)
   categories = models.ManyToManyField(Category, related_name="limits", blank=True)
 
   class Meta:

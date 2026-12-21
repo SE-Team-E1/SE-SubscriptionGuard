@@ -8,7 +8,7 @@ from rest_framework import status
 from unittest.mock import patch
 from decimal import Decimal
 import json
-from .models import Subscription, Provider, Category, Limit
+from .models import AggregationPeriod, Category, Limit, Provider, RenewalUnit, Subscription
 from .serializers import SubscriptionSerializer, LimitSerializer
 import datetime
 
@@ -55,6 +55,15 @@ class SubscriptionSerializerTest(TestCase):
 
         # Assert
         self.assertTrue(is_valid, serializer.errors)
+
+    def test_accepts_each_renewal_unit(self):
+        for unit in RenewalUnit.values:
+            with self.subTest(unit=unit):
+                serializer = SubscriptionSerializer(data={
+                    **self.valid_data,
+                    "renewal": {"amount": 1, "unit": unit},
+                })
+                self.assertTrue(serializer.is_valid(), serializer.errors)
 
     def test_invalid_currency_fails(self):
         # Arrange
@@ -490,7 +499,9 @@ class TotalCostsViewTest(TestCase):
 
         # Assert
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.json(), {"totals": {"EUR": {"monthly": "9.99", "yearly": "119.88"}}})
+        self.assertEqual(response.json(), {"totals": {"EUR": {
+            AggregationPeriod.MONTHLY: "9.99", AggregationPeriod.YEARLY: "119.88",
+        }}})
 
     def test_yearly_subscription(self):
         # Arrange
@@ -501,7 +512,9 @@ class TotalCostsViewTest(TestCase):
         response = self.client.get(self.URL)
 
         # Assert
-        self.assertEqual(response.json(), {"totals": {"EUR": {"monthly": "10.00", "yearly": "120.00"}}})
+        self.assertEqual(response.json(), {"totals": {"EUR": {
+            AggregationPeriod.MONTHLY: "10.00", AggregationPeriod.YEARLY: "120.00",
+        }}})
 
     def test_weekly_subscription(self):
         # Arrange
@@ -512,7 +525,9 @@ class TotalCostsViewTest(TestCase):
         response = self.client.get(self.URL)
 
         # Assert: 52 Wochen pro Jahr
-        self.assertEqual(response.json(), {"totals": {"EUR": {"monthly": "43.33", "yearly": "520.00"}}})
+        self.assertEqual(response.json(), {"totals": {"EUR": {
+            AggregationPeriod.MONTHLY: "43.33", AggregationPeriod.YEARLY: "520.00",
+        }}})
 
     def test_daily_subscription(self):
         # Arrange
@@ -523,7 +538,9 @@ class TotalCostsViewTest(TestCase):
         response = self.client.get(self.URL)
 
         # Assert: 365 Tage pro Jahr
-        self.assertEqual(response.json(), {"totals": {"EUR": {"monthly": "30.42", "yearly": "365.00"}}})
+        self.assertEqual(response.json(), {"totals": {"EUR": {
+            AggregationPeriod.MONTHLY: "30.42", AggregationPeriod.YEARLY: "365.00",
+        }}})
 
     def test_renewal_amount_divides_cost(self):
         # Arrange: Abrechnung alle 3 Monate
@@ -534,7 +551,9 @@ class TotalCostsViewTest(TestCase):
         response = self.client.get(self.URL)
 
         # Assert
-        self.assertEqual(response.json(), {"totals": {"EUR": {"monthly": "10.00", "yearly": "120.00"}}})
+        self.assertEqual(response.json(), {"totals": {"EUR": {
+            AggregationPeriod.MONTHLY: "10.00", AggregationPeriod.YEARLY: "120.00",
+        }}})
 
     def test_sums_different_renewal_intervals(self):
         # Arrange
@@ -546,7 +565,9 @@ class TotalCostsViewTest(TestCase):
         response = self.client.get(self.URL)
 
         # Assert
-        self.assertEqual(response.json(), {"totals": {"EUR": {"monthly": "20.00", "yearly": "240.00"}}})
+        self.assertEqual(response.json(), {"totals": {"EUR": {
+            AggregationPeriod.MONTHLY: "20.00", AggregationPeriod.YEARLY: "240.00",
+        }}})
 
     def test_rounds_only_the_sum(self):
         # Arrange: je 173,333... € pro Jahr; einzeln gerundet wären es 346,66 €
@@ -558,7 +579,9 @@ class TotalCostsViewTest(TestCase):
         response = self.client.get(self.URL)
 
         # Assert
-        self.assertEqual(response.json(), {"totals": {"EUR": {"monthly": "28.89", "yearly": "346.67"}}})
+        self.assertEqual(response.json(), {"totals": {"EUR": {
+            AggregationPeriod.MONTHLY: "28.89", AggregationPeriod.YEARLY: "346.67",
+        }}})
 
     def test_subscription_without_renewal_counts_as_monthly(self):
         # Arrange: Altdaten ohne Abrechnungszyklus
@@ -569,7 +592,9 @@ class TotalCostsViewTest(TestCase):
         response = self.client.get(self.URL)
 
         # Assert
-        self.assertEqual(response.json(), {"totals": {"EUR": {"monthly": "5.00", "yearly": "60.00"}}})
+        self.assertEqual(response.json(), {"totals": {"EUR": {
+            AggregationPeriod.MONTHLY: "5.00", AggregationPeriod.YEARLY: "60.00",
+        }}})
 
     def test_sums_subscriptions_by_currency(self):
         # Arrange
@@ -585,9 +610,20 @@ class TotalCostsViewTest(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.json(), {
             "totals": {
-                "EUR": {"monthly": "20.00", "yearly": "240.00"},
-                "USD": {"monthly": "12.50", "yearly": "150.00"},
+                "EUR": {AggregationPeriod.MONTHLY: "20.00", AggregationPeriod.YEARLY: "240.00"},
+                "USD": {AggregationPeriod.MONTHLY: "12.50", AggregationPeriod.YEARLY: "150.00"},
             }
+        })
+
+    def test_total_costs_json_contract(self):
+        self._create_subscription("contract-example", self.user, "10.00")
+        self.client.force_authenticate(user=self.user)
+
+        response = self.client.get(self.URL)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json(), {
+            "totals": {"EUR": {"monthly": "10.00", "yearly": "120.00"}},
         })
 
     def test_excludes_other_users_subscriptions(self):
@@ -601,7 +637,9 @@ class TotalCostsViewTest(TestCase):
 
         # Assert
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.json(), {"totals": {"EUR": {"monthly": "9.99", "yearly": "119.88"}}})
+        self.assertEqual(response.json(), {"totals": {"EUR": {
+            AggregationPeriod.MONTHLY: "9.99", AggregationPeriod.YEARLY: "119.88",
+        }}})
 
 
 class LimitModelTest(TestCase):
@@ -612,7 +650,10 @@ class LimitModelTest(TestCase):
         self.cat_music = Category.objects.create(id="limit-cat-2", name="Music", icon="🎵")
         self.created_at = datetime.datetime(2026, 12, 21, 9, 30, tzinfo=datetime.timezone.utc)
 
-    def _create_limit(self, limit_id, unit="EUR", quantity=Decimal("40.00"), period="monthly", categories=None):
+    def _create_limit(
+        self, limit_id, unit="EUR", quantity=Decimal("40.00"),
+        period=AggregationPeriod.MONTHLY, categories=None,
+    ):
         limit = Limit.objects.create(
             id=limit_id,
             user=self.user,
@@ -640,7 +681,7 @@ class LimitModelTest(TestCase):
             createdAt=self.created_at,
             unit=Limit.UNIT_COUNT,
             quantity=Decimal("2.50"),
-            period=Limit.Period.MONTHLY,
+            period=AggregationPeriod.MONTHLY,
         )
         with self.assertRaises(ValidationError) as ctx:
             limit.full_clean()
@@ -653,7 +694,7 @@ class LimitModelTest(TestCase):
             createdAt=self.created_at,
             unit=Limit.UNIT_COUNT,
             quantity=Decimal("3.00"),
-            period=Limit.Period.YEARLY,
+            period=AggregationPeriod.YEARLY,
         )
         limit.full_clean()
 
@@ -706,7 +747,7 @@ class LimitSerializerTest(TestCase):
             "createdAt": "2026-12-21T09:30:00Z",
             "unit": "EUR",
             "quantity": 40.50,
-            "period": "monthly",
+            "period": AggregationPeriod.MONTHLY,
             "categoriesId": ["ser-cat-1"],
         }
 
@@ -716,8 +757,13 @@ class LimitSerializerTest(TestCase):
         return request
 
     def test_valid_currency_limit_with_categories(self):
-        serializer = LimitSerializer(data=self.valid_data, context={"request": self._get_request()})
-        self.assertTrue(serializer.is_valid(), serializer.errors)
+        for period in AggregationPeriod.values:
+            with self.subTest(period=period):
+                serializer = LimitSerializer(
+                    data={**self.valid_data, "period": period},
+                    context={"request": self._get_request()},
+                )
+                self.assertTrue(serializer.is_valid(), serializer.errors)
 
     def test_valid_count_limit_with_null_categories(self):
         data = {**self.valid_data, "unit": "COUNT", "quantity": 5, "categoriesId": None}
