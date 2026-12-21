@@ -9,6 +9,7 @@ router = DefaultRouter()
 router.register(r'subscriptions', views.SubscriptionViewSet, basename='subscription')
 router.register(r"providers", ProviderViewSet, basename="provider")
 router.register(r"categories", CategoryViewSet, basename="category")
+router.register(r"limits", views.LimitViewSet, basename="limit")
 
 
 urlpatterns = [
