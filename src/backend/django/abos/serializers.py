@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Subscription, Provider, Category, Currency, Limit
+from .models import AggregationPeriod, Category, Currency, Limit, Provider, RenewalUnit, Subscription
 from decimal import Decimal
 
 _UNSET = object()
@@ -12,7 +12,7 @@ class PriceSerializer(serializers.Serializer):
 
 class RenewalSerializer(serializers.Serializer):
   amount = serializers.IntegerField(min_value=1)
-  unit = serializers.ChoiceField(choices=["days", "weeks", "months", "years"])
+  unit = serializers.ChoiceField(choices=RenewalUnit.choices)
 
 class ProviderSerializer(serializers.ModelSerializer):
   class Meta:
@@ -115,7 +115,7 @@ class LimitSerializer(serializers.ModelSerializer):
     min_value=Decimal("0.01"),
     coerce_to_string=False,
   )
-  period = serializers.ChoiceField(choices=Limit.Period.choices)
+  period = serializers.ChoiceField(choices=AggregationPeriod.choices)
   categoriesId = serializers.ManyRelatedField(
     child_relation=serializers.PrimaryKeyRelatedField(queryset=Category.objects.all()),
     source="categories",
