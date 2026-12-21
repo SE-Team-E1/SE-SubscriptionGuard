@@ -454,7 +454,7 @@ class TotalCostsViewTest(TestCase):
         self.category = Category.objects.create(id="total-costs-category", name="Category", icon="icon")
 
     def _create_subscription(self, subscription_id, user, amount, currency="EUR",
-                             renewal_amount=1, renewal_unit="months"):
+                             renewal_amount=1, renewal_unit=RenewalUnit.MONTHS):
         subscription = Subscription.objects.create(
             id=subscription_id,
             createdAt="2024-01-01T00:00:00Z",
@@ -506,7 +506,7 @@ class TotalCostsViewTest(TestCase):
 
     def test_yearly_subscription(self):
         # Arrange
-        self._create_subscription("yearly", self.user, "120.00", renewal_unit="years")
+        self._create_subscription("yearly", self.user, "120.00", renewal_unit=RenewalUnit.YEARS)
         self.client.force_authenticate(user=self.user)
 
         # Act
@@ -519,7 +519,7 @@ class TotalCostsViewTest(TestCase):
 
     def test_weekly_subscription(self):
         # Arrange
-        self._create_subscription("weekly", self.user, "10.00", renewal_unit="weeks")
+        self._create_subscription("weekly", self.user, "10.00", renewal_unit=RenewalUnit.WEEKS)
         self.client.force_authenticate(user=self.user)
 
         # Act
@@ -532,7 +532,7 @@ class TotalCostsViewTest(TestCase):
 
     def test_daily_subscription(self):
         # Arrange
-        self._create_subscription("daily", self.user, "1.00", renewal_unit="days")
+        self._create_subscription("daily", self.user, "1.00", renewal_unit=RenewalUnit.DAYS)
         self.client.force_authenticate(user=self.user)
 
         # Act
@@ -559,7 +559,7 @@ class TotalCostsViewTest(TestCase):
     def test_sums_different_renewal_intervals(self):
         # Arrange
         self._create_subscription("monthly", self.user, "10.00")
-        self._create_subscription("yearly", self.user, "120.00", renewal_unit="years")
+        self._create_subscription("yearly", self.user, "120.00", renewal_unit=RenewalUnit.YEARS)
         self.client.force_authenticate(user=self.user)
 
         # Act
@@ -572,8 +572,8 @@ class TotalCostsViewTest(TestCase):
 
     def test_rounds_only_the_sum(self):
         # Arrange: je 173,333... € pro Jahr; einzeln gerundet wären es 346,66 €
-        self._create_subscription("first", self.user, "10.00", renewal_amount=3, renewal_unit="weeks")
-        self._create_subscription("second", self.user, "10.00", renewal_amount=3, renewal_unit="weeks")
+        self._create_subscription("first", self.user, "10.00", renewal_amount=3, renewal_unit=RenewalUnit.WEEKS)
+        self._create_subscription("second", self.user, "10.00", renewal_amount=3, renewal_unit=RenewalUnit.WEEKS)
         self.client.force_authenticate(user=self.user)
 
         # Act
@@ -919,7 +919,7 @@ class LimitComparisonTest(TestCase):
         amount,
         currency="EUR",
         renewal_amount=1,
-        renewal_unit="months",
+        renewal_unit=RenewalUnit.MONTHS,
         categories=None,
     ):
         sub = Subscription.objects.create(
@@ -938,7 +938,10 @@ class LimitComparisonTest(TestCase):
             sub.categoryIds.set(categories)
         return sub
 
-    def _create_limit(self, limit_id, unit="EUR", quantity="40.00", period="monthly", categories=None):
+    def _create_limit(
+        self, limit_id, unit="EUR", quantity="40.00",
+        period=AggregationPeriod.MONTHLY, categories=None,
+    ):
         limit = Limit.objects.create(
             id=limit_id,
             user=self.user,
@@ -953,9 +956,11 @@ class LimitComparisonTest(TestCase):
 
     def test_monthly_currency_limit_normalizes_renewals_and_computes_headroom(self):
         # 10 €/month + 120 €/year (= 10 €/month) => 20.00 €/month vs 40.00 € limit
-        self._create_subscription("s1", self.user, "10.00", "EUR", 1, "months", [self.cat_streaming])
-        self._create_subscription("s2", self.user, "120.00", "EUR", 1, "years", [self.cat_music])
-        limit = self._create_limit("l1", unit="EUR", quantity="40.00", period="monthly")
+        self._create_subscription("s1", self.user, "10.00", categories=[self.cat_streaming])
+        self._create_subscription(
+            "s2", self.user, "120.00", renewal_unit=RenewalUnit.YEARS, categories=[self.cat_music]
+        )
+        limit = self._create_limit("l1", unit="EUR", quantity="40.00", period=AggregationPeriod.MONTHLY)
 
         result = evaluate_limit(limit)
 
@@ -971,8 +976,8 @@ class LimitComparisonTest(TestCase):
 
     def test_yearly_currency_limit_exact_match_has_zero_difference(self):
         # 20 €/month => 240.00 €/year vs 240.00 € limit
-        self._create_subscription("s1", self.user, "20.00", "EUR", 1, "months", [self.cat_streaming])
-        limit = self._create_limit("l1", unit="EUR", quantity="240.00", period="yearly")
+        self._create_subscription("s1", self.user, "20.00", categories=[self.cat_streaming])
+        limit = self._create_limit("l1", unit="EUR", quantity="240.00", period=AggregationPeriod.YEARLY)
 
         result = evaluate_limit(limit)
 
@@ -980,8 +985,8 @@ class LimitComparisonTest(TestCase):
         self.assertEqual(result.limit - result.used, Decimal("0.00"))
 
     def test_exceeded_currency_limit_returns_negative_difference(self):
-        self._create_subscription("s1", self.user, "45.50", "EUR", 1, "months", [self.cat_streaming])
-        limit = self._create_limit("l1", unit="EUR", quantity="40.00", period="monthly")
+        self._create_subscription("s1", self.user, "45.50", categories=[self.cat_streaming])
+        limit = self._create_limit("l1", unit="EUR", quantity="40.00")
 
         result = evaluate_limit(limit)
 
@@ -991,11 +996,11 @@ class LimitComparisonTest(TestCase):
     def test_category_filter_includes_matching_subs_once_and_counts_category_exclusions(self):
         # s1 is in both Streaming & Music -> must only be summed once
         self._create_subscription(
-            "s1", self.user, "15.00", "EUR", 1, "months", [self.cat_streaming, self.cat_music]
+            "s1", self.user, "15.00", categories=[self.cat_streaming, self.cat_music]
         )
-        self._create_subscription("s2", self.user, "50.00", "EUR", 1, "months", [self.cat_cloud])
+        self._create_subscription("s2", self.user, "50.00", categories=[self.cat_cloud])
         limit = self._create_limit(
-            "l1", unit="EUR", quantity="30.00", period="monthly", categories=[self.cat_streaming, self.cat_music]
+            "l1", unit="EUR", quantity="30.00", categories=[self.cat_streaming, self.cat_music]
         )
 
         result = evaluate_limit(limit)
@@ -1006,11 +1011,11 @@ class LimitComparisonTest(TestCase):
         self.assertEqual(result.excluded_by_currency_count, 0)
 
     def test_currency_limit_tracks_category_and_currency_exclusions_separately(self):
-        self._create_subscription("eur-stream", self.user, "12.00", "EUR", 1, "months", [self.cat_streaming])
-        self._create_subscription("usd-stream", self.user, "15.00", "USD", 1, "months", [self.cat_streaming])
-        self._create_subscription("gbp-cloud", self.user, "10.00", "GBP", 1, "months", [self.cat_cloud])
+        self._create_subscription("eur-stream", self.user, "12.00", categories=[self.cat_streaming])
+        self._create_subscription("usd-stream", self.user, "15.00", "USD", categories=[self.cat_streaming])
+        self._create_subscription("gbp-cloud", self.user, "10.00", "GBP", categories=[self.cat_cloud])
         limit = self._create_limit(
-            "l1", unit="EUR", quantity="20.00", period="monthly", categories=[self.cat_streaming]
+            "l1", unit="EUR", quantity="20.00", categories=[self.cat_streaming]
         )
 
         result = evaluate_limit(limit)
@@ -1023,25 +1028,25 @@ class LimitComparisonTest(TestCase):
 
     def test_rounds_only_final_sum_matching_total_costs(self):
         # Each is 10 * 52 / 3 = 173.333... €/year; summed = 346.666... => 346.67 €/year, 28.89 €/month
-        self._create_subscription("s1", self.user, "10.00", "EUR", 3, "weeks", [self.cat_streaming])
-        self._create_subscription("s2", self.user, "10.00", "EUR", 3, "weeks", [self.cat_streaming])
-        yearly_limit = self._create_limit("l-y", unit="EUR", quantity="400.00", period="yearly")
-        monthly_limit = self._create_limit("l-m", unit="EUR", quantity="30.00", period="monthly")
+        self._create_subscription("s1", self.user, "10.00", "EUR", 3, RenewalUnit.WEEKS, [self.cat_streaming])
+        self._create_subscription("s2", self.user, "10.00", "EUR", 3, RenewalUnit.WEEKS, [self.cat_streaming])
+        yearly_limit = self._create_limit("l-y", unit="EUR", quantity="400.00", period=AggregationPeriod.YEARLY)
+        monthly_limit = self._create_limit("l-m", unit="EUR", quantity="30.00", period=AggregationPeriod.MONTHLY)
 
         self.assertEqual(evaluate_limit(yearly_limit).used, Decimal("346.67"))
         self.assertEqual(evaluate_limit(monthly_limit).used, Decimal("28.89"))
 
     def test_count_limit_counts_distinct_matching_subs_across_currencies_and_periods(self):
         self._create_subscription(
-            "s1", self.user, "10.00", "EUR", 1, "months", [self.cat_streaming, self.cat_music]
+            "s1", self.user, "10.00", categories=[self.cat_streaming, self.cat_music]
         )
-        self._create_subscription("s2", self.user, "12.00", "USD", 1, "years", [self.cat_music])
-        self._create_subscription("s3", self.user, "5.00", "GBP", 1, "months", [self.cat_cloud])
+        self._create_subscription("s2", self.user, "12.00", "USD", 1, RenewalUnit.YEARS, [self.cat_music])
+        self._create_subscription("s3", self.user, "5.00", "GBP", categories=[self.cat_cloud])
 
         monthly_count = self._create_limit(
-            "l-cm", unit="COUNT", quantity="2", period="monthly", categories=[self.cat_streaming, self.cat_music]
+            "l-cm", unit="COUNT", quantity="2", categories=[self.cat_streaming, self.cat_music]
         )
-        yearly_all_count = self._create_limit("l-cy", unit="COUNT", quantity="5", period="yearly")
+        yearly_all_count = self._create_limit("l-cy", unit="COUNT", quantity="5", period=AggregationPeriod.YEARLY)
 
         res_filtered = evaluate_limit(monthly_count)
         self.assertEqual(
@@ -1066,15 +1071,15 @@ class LimitComparisonTest(TestCase):
         )
 
     def test_excludes_other_users_subscriptions_even_when_passed_explicitly(self):
-        own = self._create_subscription("own", self.user, "10.00", "EUR", 1, "months", [self.cat_streaming])
-        other = self._create_subscription("other", self.other_user, "99.00", "EUR", 1, "months", [self.cat_streaming])
-        limit = self._create_limit("l1", unit="EUR", quantity="20.00", period="monthly")
+        own = self._create_subscription("own", self.user, "10.00", categories=[self.cat_streaming])
+        other = self._create_subscription("other", self.other_user, "99.00", categories=[self.cat_streaming])
+        limit = self._create_limit("l1", unit="EUR", quantity="20.00")
 
         self.assertEqual(evaluate_limit(limit).used, Decimal("10.00"))
         self.assertEqual(evaluate_limit(limit, subscriptions=[own, other, own]).used, Decimal("10.00"))
 
     def test_no_subscriptions_returns_zero_usage(self):
-        limit = self._create_limit("l1", unit="EUR", quantity="25.00", period="monthly")
+        limit = self._create_limit("l1", unit="EUR", quantity="25.00")
 
         result = evaluate_limit(limit)
 

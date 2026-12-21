@@ -6,9 +6,9 @@ from rest_framework import viewsets, status, serializers
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from .models import Subscription, Provider, Category
+from .models import AggregationPeriod, Category, Provider, Subscription
 from .serializers import SubscriptionSerializer, ProviderSerializer, CategorySerializer
-from .services import format_amount, yearly_cost
+from .services import format_amount, normalize_yearly_to_period, yearly_cost
 
 
 @extend_schema(
@@ -27,8 +27,8 @@ from .services import format_amount, yearly_cost
           child=inline_serializer(
             name="TotalCostsPerCurrency",
             fields={
-              "monthly": serializers.CharField(),
-              "yearly": serializers.CharField(),
+              AggregationPeriod.MONTHLY.value: serializers.CharField(),
+              AggregationPeriod.YEARLY.value: serializers.CharField(),
             },
           ),
         ),
@@ -38,7 +38,10 @@ from .services import format_amount, yearly_cost
   examples=[
     OpenApiExample(
       "Totals per currency",
-      value={"totals": {"EUR": {"monthly": "20.00", "yearly": "240.00"}}},
+      value={"totals": {"EUR": {
+        AggregationPeriod.MONTHLY.value: "20.00",
+        AggregationPeriod.YEARLY.value: "240.00",
+      }}},
       response_only=True,
     ),
   ],
@@ -53,8 +56,8 @@ def total_costs_view(request):
   return Response({
     "totals": {
       currency: {
-        "monthly": format_amount(yearly / 12),
-        "yearly": format_amount(yearly),
+        AggregationPeriod.MONTHLY.value: format_amount(normalize_yearly_to_period(yearly, AggregationPeriod.MONTHLY)),
+        AggregationPeriod.YEARLY.value: format_amount(normalize_yearly_to_period(yearly, AggregationPeriod.YEARLY)),
       }
       for currency, yearly in yearly_totals.items()
     }

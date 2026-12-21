@@ -2,15 +2,15 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import Decimal, ROUND_HALF_UP
 
-from .models import Limit, Subscription
+from .models import AggregationPeriod, Limit, RenewalUnit, Subscription
 
 
 # Anzahl Abrechnungsperioden pro Jahr je Einheit von renewal_unit
 PERIODS_PER_YEAR: dict[str, Decimal] = {
-  "days": Decimal(365),
-  "weeks": Decimal(52),
-  "months": Decimal(12),
-  "years": Decimal(1),
+  RenewalUnit.DAYS: Decimal(365),
+  RenewalUnit.WEEKS: Decimal(52),
+  RenewalUnit.MONTHS: Decimal(12),
+  RenewalUnit.YEARS: Decimal(1),
 }
 CENT = Decimal("0.01")
 
@@ -19,15 +19,15 @@ def yearly_cost(subscription: Subscription) -> Decimal:
   """Normalize a subscription's price to its unrounded yearly cost."""
   # Altdaten ohne Abrechnungszyklus werden wie 1 Monat behandelt (Model-Default)
   renewal_amount = subscription.renewal_amount or 1
-  renewal_unit = subscription.renewal_unit or "months"
+  renewal_unit = subscription.renewal_unit or RenewalUnit.MONTHS
   return subscription.price.amount * PERIODS_PER_YEAR[renewal_unit] / renewal_amount
 
 
 def normalize_yearly_to_period(yearly_amount: Decimal, period: str) -> Decimal:
-  """Convert an unrounded yearly cost to the requested limit period."""
-  if period == Limit.Period.YEARLY:
+  """Convert an unrounded yearly cost to the requested aggregation period."""
+  if period == AggregationPeriod.YEARLY:
     return yearly_amount
-  if period == Limit.Period.MONTHLY:
+  if period == AggregationPeriod.MONTHLY:
     return yearly_amount / Decimal(12)
   raise ValueError(f"Unsupported period: {period}")
 
