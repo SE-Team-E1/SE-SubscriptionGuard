@@ -14,12 +14,9 @@ const dto: RestSubscriptionDTO = {
   renewal: { amount: 1, unit: RenewalPeriodUnitEnum.MONTHS },
 }
 
-// With dev credentials configured the repository logs in first, so answer that call separately.
 function stubFetch(subscriptionResponse: () => Response) {
-  const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(async (input) =>
-    String(input).includes('/api/auth/login/')
-      ? Response.json({ access: 'test-token' })
-      : subscriptionResponse(),
+  const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(async () =>
+    subscriptionResponse(),
   )
   vi.stubGlobal('fetch', fetchMock)
   return fetchMock
@@ -35,26 +32,30 @@ afterEach(() => vi.unstubAllGlobals())
 describe('RestSubscriptionRepository.findById', () => {
   test('requests the single subscription endpoint and returns the dto', async () => {
     const fetchMock = stubFetch(() => Response.json(dto))
-    await expect(new RestSubscriptionRepository().findById(dto.id)).resolves.toEqual(dto)
+    await expect(
+      new RestSubscriptionRepository(() => 'test-token').findById(dto.id),
+    ).resolves.toEqual(dto)
     expect(subscriptionCall(fetchMock)).toContain(`/api/subscriptions/${dto.id}/`)
   })
 
   test('resolves undefined on 404 (unknown id or other user)', async () => {
     stubFetch(() => new Response(null, { status: 404 }))
-    await expect(new RestSubscriptionRepository().findById(dto.id)).resolves.toBeUndefined()
+    await expect(
+      new RestSubscriptionRepository(() => 'test-token').findById(dto.id),
+    ).resolves.toBeUndefined()
   })
 
   test('rejects on server errors', async () => {
     stubFetch(() => new Response(null, { status: 500 }))
-    await expect(new RestSubscriptionRepository().findById(dto.id)).rejects.toThrow(
-      'Could not fetch subscription',
-    )
+    await expect(
+      new RestSubscriptionRepository(() => 'test-token').findById(dto.id),
+    ).rejects.toThrow('Could not fetch subscription')
   })
 
   test('rejects on network errors', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
-    await expect(new RestSubscriptionRepository().findById(dto.id)).rejects.toThrow(
-      'Could not fetch subscription',
-    )
+    await expect(
+      new RestSubscriptionRepository(() => 'test-token').findById(dto.id),
+    ).rejects.toThrow('Could not fetch subscription')
   })
 })

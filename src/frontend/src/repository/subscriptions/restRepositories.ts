@@ -35,7 +35,7 @@ export class RestSubscriptionRepository implements SubscriptionRepository {
 
   async findById(id: string): Promise<RestSubscriptionDTO | undefined> {
     try {
-      const response = await authorizedFetch(`/api/subscriptions/${encodeURIComponent(id)}/?format=json`);
+      const response = await authorizedFetch(this.getAccessToken, `/api/subscriptions/${encodeURIComponent(id)}/?format=json`);
       // The backend answers 404 for unknown ids and for subscriptions of other users.
       if (response.status === 404) {
         return undefined;
