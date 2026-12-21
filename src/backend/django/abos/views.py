@@ -1,13 +1,20 @@
 from collections import defaultdict
 from decimal import Decimal
 
+from django.db import transaction
 from drf_spectacular.utils import extend_schema, inline_serializer, OpenApiExample
-from rest_framework import viewsets, status, serializers
+from rest_framework import mixins, serializers, viewsets
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from .models import AggregationPeriod, Category, Provider, Subscription
-from .serializers import SubscriptionSerializer, ProviderSerializer, CategorySerializer
+from .models import AggregationPeriod, Category, Limit, Provider, Subscription
+from .serializers import (
+  CategorySerializer,
+  LimitSerializer,
+  LimitWithUsageSerializer,
+  ProviderSerializer,
+  SubscriptionSerializer,
+)
 from .services import format_amount, normalize_yearly_to_period, yearly_cost
 
 
@@ -62,6 +69,43 @@ def total_costs_view(request):
       for currency, yearly in yearly_totals.items()
     }
   })
+
+
+class LimitViewSet(
+  mixins.CreateModelMixin,
+  mixins.ListModelMixin,
+  mixins.UpdateModelMixin,
+  mixins.DestroyModelMixin,
+  viewsets.GenericViewSet,
+):
+  serializer_class = LimitWithUsageSerializer
+  permission_classes = [IsAuthenticated]
+  http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+
+  def get_queryset(self):
+    return (
+      Limit.objects.filter(user_id=self.request.user.pk)
+      .order_by("createdAt", "pk")
+      .prefetch_related("categories")
+    )
+
+  def get_serializer_context(self):
+    context = super().get_serializer_context()
+    if self.action == "list":
+      context["subscriptions"] = Subscription.objects.filter(
+        user_id=self.request.user.pk,
+      ).prefetch_related("categoryIds")
+    return context
+
+  @extend_schema(request=LimitSerializer, responses={201: LimitWithUsageSerializer})
+  @transaction.atomic
+  def create(self, request, *args, **kwargs):
+    return super().create(request, *args, **kwargs)
+
+  @extend_schema(request=LimitSerializer, responses={200: LimitWithUsageSerializer})
+  @transaction.atomic
+  def partial_update(self, request, *args, **kwargs):
+    return super().partial_update(request, *args, **kwargs)
 
 
 class SubscriptionViewSet(viewsets.ModelViewSet):

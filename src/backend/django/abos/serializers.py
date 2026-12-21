@@ -1,5 +1,7 @@
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 from .models import AggregationPeriod, Category, Currency, Limit, Provider, RenewalUnit, Subscription
+from .services import evaluate_limit
 from decimal import Decimal
 
 _UNSET = object()
@@ -106,6 +108,13 @@ class SubscriptionSerializer(serializers.ModelSerializer):
     return instance
 
 
+class LimitCategoriesField(serializers.ManyRelatedField):
+  def to_internal_value(self, data):
+    if not isinstance(data, list):
+      self.fail("not_a_list", input_type=type(data).__name__)
+    return super().to_internal_value(data)
+
+
 class LimitSerializer(serializers.ModelSerializer):
   createdAt = serializers.DateTimeField()
   unit = serializers.ChoiceField(choices=Limit.UNIT_CHOICES)
@@ -116,7 +125,7 @@ class LimitSerializer(serializers.ModelSerializer):
     coerce_to_string=False,
   )
   period = serializers.ChoiceField(choices=AggregationPeriod.choices)
-  categoriesId = serializers.ManyRelatedField(
+  categoriesId = LimitCategoriesField(
     child_relation=serializers.PrimaryKeyRelatedField(queryset=Category.objects.all()),
     source="categories",
     allow_null=True,
@@ -133,6 +142,16 @@ class LimitSerializer(serializers.ModelSerializer):
       "period",
       "categoriesId",
     ]
+
+  def validate_id(self, value):
+    if self.instance is not None and value != self.instance.pk:
+      raise serializers.ValidationError("The limit ID cannot be changed.")
+    return value
+
+  def validate_createdAt(self, value):
+    if self.instance is not None and value != self.instance.createdAt:
+      raise serializers.ValidationError("The creation timestamp cannot be changed.")
+    return value
 
   """
   Validates the categoriesId field so its either null or contains at least one category ID in the list.
@@ -197,3 +216,25 @@ class LimitSerializer(serializers.ModelSerializer):
       instance.categories.set(categories)
 
     return instance
+
+
+class LimitUsageSerializer(serializers.Serializer):
+  used = serializers.DecimalField(max_digits=None, decimal_places=2, coerce_to_string=False)
+  excludedByCategoryCount = serializers.IntegerField()
+  excludedByCurrencyCount = serializers.IntegerField()
+
+
+class LimitWithUsageSerializer(LimitSerializer):
+  usage = serializers.SerializerMethodField()
+
+  class Meta(LimitSerializer.Meta):
+    fields = [*LimitSerializer.Meta.fields, "usage"]
+
+  @extend_schema_field(LimitUsageSerializer)
+  def get_usage(self, instance: Limit):
+    comparison = evaluate_limit(instance, subscriptions=self.context.get("subscriptions"))
+    return LimitUsageSerializer({
+      "used": comparison.used,
+      "excludedByCategoryCount": comparison.excluded_by_category_count,
+      "excludedByCurrencyCount": comparison.excluded_by_currency_count,
+    }).data

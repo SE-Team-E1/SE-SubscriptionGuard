@@ -1092,3 +1092,253 @@ class LimitComparisonTest(TestCase):
                 excluded_by_currency_count=0,
             ),
         )
+
+
+class LimitViewSetTest(TestCase):
+    client_class = APIClient
+    URL = "/api/limits/"
+    CREATED_AT = "2026-12-21T09:30:00Z"
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user(username="limit-owner")
+        cls.other_user = User.objects.create_user(username="other-limit-owner")
+        cls.provider = Provider.objects.create(id="limit-api-provider", name="Provider")
+        cls.streaming = Category.objects.create(id="limit-api-streaming", name="Streaming", icon="video")
+        cls.music = Category.objects.create(id="limit-api-music", name="Music", icon="music")
+
+    def _post_limit(self, **overrides):
+        return self.client.post(self.URL, {
+            "id": "limit-api-1",
+            "createdAt": self.CREATED_AT,
+            "unit": "EUR",
+            "quantity": 40,
+            "period": "monthly",
+            "categoriesId": [self.streaming.pk],
+            **overrides,
+        }, format="json")
+
+    def _create_subscription(self, sub_id, user, currency, category):
+        subscription = Subscription.objects.create(
+            id=sub_id,
+            user=user,
+            createdAt=self.CREATED_AT,
+            providerId=self.provider,
+            price=Decimal("120.00"),
+            price_currency=currency,
+            renewal_unit=RenewalUnit.YEARS,
+            renewal_amount=1,
+        )
+        subscription.categoryIds.add(category)
+
+    def test_create_requires_authentication(self):
+        response = self._post_limit()
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertFalse(Limit.objects.exists())
+
+    def test_creates_limit_for_request_user_and_returns_computed_usage(self):
+        self._create_subscription("own-eur", self.user, "EUR", self.streaming)
+        self._create_subscription("own-usd", self.user, "USD", self.streaming)
+        self._create_subscription("own-music", self.user, "EUR", self.music)
+        self._create_subscription("other-eur", self.other_user, "EUR", self.streaming)
+        self.client.force_authenticate(user=self.user)
+
+        response = self._post_limit(user=self.other_user.pk, usage={"used": 999})
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertEqual(response.json(), {
+            "id": "limit-api-1",
+            "createdAt": self.CREATED_AT,
+            "unit": "EUR",
+            "quantity": 40,
+            "period": "monthly",
+            "categoriesId": [self.streaming.pk],
+            "usage": {
+                "used": 10,
+                "excludedByCategoryCount": 1,
+                "excludedByCurrencyCount": 1,
+            },
+        })
+        limit = Limit.objects.get(pk="limit-api-1")
+        self.assertEqual(limit.user, self.user)
+        self.assertSequenceEqual(limit.categories.all(), [self.streaming])
+
+    def test_creates_count_limit_with_no_category_filter(self):
+        self._create_subscription("own-usd", self.user, "USD", self.streaming)
+        self._create_subscription("own-eur", self.user, "EUR", self.music)
+        self.client.force_authenticate(user=self.user)
+
+        response = self._post_limit(unit="COUNT", quantity=1, period="yearly", categoriesId=None)
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertIsNone(response.json()["categoriesId"])
+        self.assertFalse(Limit.objects.get(pk="limit-api-1").categories.exists())
+        self.assertEqual(response.json()["usage"], {
+            "used": 2,
+            "excludedByCategoryCount": 0,
+            "excludedByCurrencyCount": 0,
+        })
+
+    def test_rejects_invalid_category_filter(self):
+        self.client.force_authenticate(user=self.user)
+
+        for categories in ([], [None], ["missing"], {self.streaming.pk: True}):
+            with self.subTest(categories=categories):
+                response = self._post_limit(categoriesId=categories)
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertIn("categoriesId", response.json())
+        self.assertFalse(Limit.objects.exists())
+
+    def test_duplicate_id_leaves_existing_limit_unchanged(self):
+        self.client.force_authenticate(user=self.user)
+        self.assertEqual(self._post_limit().status_code, status.HTTP_201_CREATED)
+        self.client.force_authenticate(user=self.other_user)
+
+        response = self._post_limit(quantity=80)
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        limit = Limit.objects.get(pk="limit-api-1")
+        self.assertEqual(limit.user, self.user)
+        self.assertEqual(limit.quantity, Decimal("40.00"))
+
+    def test_list_requires_authentication(self):
+        response = self.client.get(self.URL)
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_list_returns_empty_array_without_limits(self):
+        self.client.force_authenticate(user=self.user)
+
+        response = self.client.get(self.URL)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json(), [])
+
+    def test_list_returns_only_owned_limits_with_current_usage(self):
+        self.client.force_authenticate(user=self.other_user)
+        self.assertEqual(self._post_limit(id="other-limit").status_code, status.HTTP_201_CREATED)
+        self._create_subscription("other-sub", self.other_user, "EUR", self.streaming)
+
+        self.client.force_authenticate(user=self.user)
+        self.assertEqual(self._post_limit(id="a-streaming").status_code, status.HTTP_201_CREATED)
+        self.assertEqual(self._post_limit(
+            id="b-count", unit="COUNT", quantity=5, categoriesId=None,
+        ).status_code, status.HTTP_201_CREATED)
+        self._create_subscription("own-eur", self.user, "EUR", self.streaming)
+        self._create_subscription("own-usd", self.user, "USD", self.streaming)
+        self._create_subscription("own-music", self.user, "EUR", self.music)
+
+        # Limits, their categories, subscriptions, and their categories: one query each.
+        with self.assertNumQueries(4):
+            response = self.client.get(self.URL)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        limits = response.json()
+        self.assertEqual([limit["id"] for limit in limits], ["a-streaming", "b-count"])
+        self.assertEqual(limits[0]["categoriesId"], [self.streaming.pk])
+        self.assertEqual(limits[0]["usage"], {
+            "used": 10,
+            "excludedByCategoryCount": 1,
+            "excludedByCurrencyCount": 1,
+        })
+        self.assertIsNone(limits[1]["categoriesId"])
+        self.assertEqual(limits[1]["usage"], {
+            "used": 3,
+            "excludedByCategoryCount": 0,
+            "excludedByCurrencyCount": 0,
+        })
+
+    def test_delete_own_limit_keeps_its_category(self):
+        self.client.force_authenticate(user=self.user)
+        self.assertEqual(self._post_limit().status_code, status.HTTP_201_CREATED)
+        url = f"{self.URL}limit-api-1/"
+
+        response = self.client.delete(url)
+
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertEqual(response.content, b"")
+        self.assertFalse(Limit.objects.filter(pk="limit-api-1").exists())
+        self.assertTrue(Category.objects.filter(pk=self.streaming.pk).exists())
+        self.assertEqual(self.client.delete(url).status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_delete_requires_authentication_and_hides_other_users_limits(self):
+        self.client.force_authenticate(user=self.other_user)
+        self.assertEqual(self._post_limit().status_code, status.HTTP_201_CREATED)
+        url = f"{self.URL}limit-api-1/"
+
+        self.client.force_authenticate(user=None)
+        self.assertEqual(self.client.delete(url).status_code, status.HTTP_401_UNAUTHORIZED)
+
+        self.client.force_authenticate(user=self.user)
+        self.assertEqual(self.client.delete(url).status_code, status.HTTP_404_NOT_FOUND)
+        self.assertTrue(Limit.objects.filter(pk="limit-api-1", user=self.other_user).exists())
+
+    def test_patch_recalculates_usage_and_preserves_omitted_fields(self):
+        self._create_subscription("own-stream", self.user, "EUR", self.streaming)
+        self._create_subscription("own-music", self.user, "EUR", self.music)
+        self.client.force_authenticate(user=self.user)
+        self.assertEqual(self._post_limit().status_code, status.HTTP_201_CREATED)
+        url = f"{self.URL}limit-api-1/"
+
+        response = self.client.patch(url, {"period": "yearly", "quantity": 300}, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json(), {
+            "id": "limit-api-1",
+            "createdAt": self.CREATED_AT,
+            "unit": "EUR",
+            "quantity": 300,
+            "period": "yearly",
+            "categoriesId": [self.streaming.pk],
+            "usage": {"used": 120, "excludedByCategoryCount": 1, "excludedByCurrencyCount": 0},
+        })
+
+        response = self.client.patch(url, {"categoriesId": None}, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIsNone(response.json()["categoriesId"])
+        self.assertEqual(response.json()["usage"], {
+            "used": 240, "excludedByCategoryCount": 0, "excludedByCurrencyCount": 0,
+        })
+        limit = Limit.objects.get(pk="limit-api-1")
+        self.assertEqual(limit.quantity, Decimal("300.00"))
+        self.assertEqual(limit.period, AggregationPeriod.YEARLY)
+        self.assertFalse(limit.categories.exists())
+
+    def test_patch_rejects_invalid_changes_without_saving(self):
+        self.client.force_authenticate(user=self.user)
+        self.assertEqual(self._post_limit(quantity=40.50).status_code, status.HTTP_201_CREATED)
+        url = f"{self.URL}limit-api-1/"
+
+        for data, field in (
+            ({"id": "renamed"}, "id"),
+            ({"createdAt": "2026-12-22T09:30:00Z", "quantity": 60}, "createdAt"),
+            ({"unit": "COUNT"}, "quantity"),
+            ({"quantity": 60, "categoriesId": []}, "categoriesId"),
+        ):
+            with self.subTest(data=data):
+                response = self.client.patch(url, data, format="json")
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertIn(field, response.json())
+
+        limit = Limit.objects.get()
+        self.assertEqual(limit.pk, "limit-api-1")
+        self.assertEqual(limit.createdAt, datetime.datetime.fromisoformat(self.CREATED_AT))
+        self.assertEqual(limit.unit, "EUR")
+        self.assertEqual(limit.quantity, Decimal("40.50"))
+        self.assertSequenceEqual(limit.categories.all(), [self.streaming])
+
+    def test_patch_requires_authentication_and_hides_other_users_limits(self):
+        self.client.force_authenticate(user=self.other_user)
+        self.assertEqual(self._post_limit().status_code, status.HTTP_201_CREATED)
+        url = f"{self.URL}limit-api-1/"
+
+        self.client.force_authenticate(user=None)
+        response = self.client.patch(url, {"quantity": 60}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+        self.client.force_authenticate(user=self.user)
+        response = self.client.patch(url, {"quantity": 60}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(Limit.objects.get(pk="limit-api-1").quantity, Decimal("40.00"))
