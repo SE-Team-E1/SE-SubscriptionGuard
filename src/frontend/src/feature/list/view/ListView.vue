@@ -98,6 +98,7 @@ onMounted(() => {
       <v-list-item
         v-for="sub in list"
         :key="sub.id.value"
+        :to="`/subscription/${sub.id.value}`"
         :title="sub.name"
         :subtitle="`${priceToString(sub.price)} · ${renewalToString(sub.renewal)}`"
         :prepend-icon="sub.categories.find(category => category.icon.trim())?.icon || mdiTagOutline"

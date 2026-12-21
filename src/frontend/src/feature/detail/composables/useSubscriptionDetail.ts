@@ -5,7 +5,6 @@ import type {
   ProviderRepository,
   SubscriptionRepository,
 } from '@/repository/subscriptions/repositories'
-import { ListSubscriptionService } from '@/feature/list/services/listSubscriptionService'
 import { GetSubscriptionService } from '@/feature/detail/services/getSubscriptionService'
 
 export type DetailState = 'loading' | 'loaded' | 'not-found' | 'incomplete' | 'error'
@@ -14,9 +13,7 @@ export default function useSubscriptionDetail() {
   const subRepo = inject('subscriptionRepository') as SubscriptionRepository
   const catRepo = inject('categoryRepository') as CategoryRepository
   const providerRepo = inject('providerRepository') as ProviderRepository
-  const service = new GetSubscriptionService(
-    new ListSubscriptionService(subRepo, catRepo, providerRepo),
-  )
+  const service = new GetSubscriptionService(subRepo, catRepo, providerRepo)
 
   const subscription = ref<Subscription>()
   const state = ref<DetailState>('loading')

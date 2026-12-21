@@ -11,7 +11,7 @@ const router = createRouter({
       name: 'subscription-detail',
       component: () => import('@/feature/detail/view/SubscriptionDetailPage.vue'),
       props: true,
-      meta: { pageTitle: 'Abonnement' },
+      meta: { pageTitle: 'Abonnement', requiresAuth: true },
     },
     { path: '/overview', name: 'overview', component: () => import('@/feature/PlaceholderView.vue'), meta: { pageTitle: 'Overview' } },
     {
