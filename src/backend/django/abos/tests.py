@@ -9,7 +9,7 @@ from unittest.mock import patch
 from decimal import Decimal
 import json
 from .models import Subscription, Provider, Category, Limit
-from .serializers import SubscriptionSerializer
+from .serializers import SubscriptionSerializer, LimitSerializer
 import datetime
 
 User = get_user_model()
@@ -692,3 +692,163 @@ class LimitModelTest(TestCase):
 
         self.assertTrue(Limit.objects.filter(id=limit.id).exists())
         self.assertEqual(limit.categories.count(), 0)
+
+
+class LimitSerializerTest(TestCase):
+
+    def setUp(self):
+        self.user = User.objects.create_user(username="limit-ser-user", password="test-password")
+        self.cat_streaming = Category.objects.create(id="ser-cat-1", name="Streaming", icon="🎬")
+        self.cat_music = Category.objects.create(id="ser-cat-2", name="Music", icon="🎵")
+        self.factory = APIRequestFactory()
+        self.valid_data = {
+            "id": "limit-1",
+            "createdAt": "2026-12-21T09:30:00Z",
+            "unit": "EUR",
+            "quantity": 40.50,
+            "period": "monthly",
+            "categoriesId": ["ser-cat-1"],
+        }
+
+    def _get_request(self):
+        request = self.factory.post("/")
+        request.user = self.user
+        return request
+
+    def test_valid_currency_limit_with_categories(self):
+        serializer = LimitSerializer(data=self.valid_data, context={"request": self._get_request()})
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+    def test_valid_count_limit_with_null_categories(self):
+        data = {**self.valid_data, "unit": "COUNT", "quantity": 5, "categoriesId": None}
+        serializer = LimitSerializer(data=data, context={"request": self._get_request()})
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+    def test_empty_categories_list_is_rejected(self):
+        data = {**self.valid_data, "categoriesId": []}
+        serializer = LimitSerializer(data=data, context={"request": self._get_request()})
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("categoriesId", serializer.errors)
+
+    def test_missing_categories_id_on_create_is_rejected(self):
+        data = {k: v for k, v in self.valid_data.items() if k != "categoriesId"}
+        serializer = LimitSerializer(data=data, context={"request": self._get_request()})
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("categoriesId", serializer.errors)
+
+    def test_nonexistent_category_id_is_rejected(self):
+        data = {**self.valid_data, "categoriesId": ["does-not-exist"]}
+        serializer = LimitSerializer(data=data, context={"request": self._get_request()})
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("categoriesId", serializer.errors)
+
+    def test_zero_and_negative_quantity_are_rejected(self):
+        for bad_qty in (0, -10, -0.01):
+            data = {**self.valid_data, "quantity": bad_qty}
+            serializer = LimitSerializer(data=data, context={"request": self._get_request()})
+            self.assertFalse(serializer.is_valid(), f"Expected {bad_qty} to fail")
+            self.assertIn("quantity", serializer.errors)
+
+    def test_count_unit_rejects_fractional_quantity(self):
+        data = {**self.valid_data, "unit": "COUNT", "quantity": 2.5}
+        serializer = LimitSerializer(data=data, context={"request": self._get_request()})
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("quantity", serializer.errors)
+
+    def test_invalid_unit_and_invalid_period_are_rejected(self):
+        bad_unit = LimitSerializer(
+            data={**self.valid_data, "unit": "CHF"},
+            context={"request": self._get_request()},
+        )
+        self.assertFalse(bad_unit.is_valid())
+        self.assertIn("unit", bad_unit.errors)
+
+        bad_period = LimitSerializer(
+            data={**self.valid_data, "period": "weekly"},
+            context={"request": self._get_request()},
+        )
+        self.assertFalse(bad_period.is_valid())
+        self.assertIn("period", bad_period.errors)
+
+    def test_create_assigns_request_user_and_categories(self):
+        serializer = LimitSerializer(data=self.valid_data, context={"request": self._get_request()})
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        limit = serializer.save()
+
+        self.assertEqual(limit.user, self.user)
+        self.assertEqual(list(limit.categories.values_list("id", flat=True)), ["ser-cat-1"])
+        self.assertEqual(serializer.data["categoriesId"], ["ser-cat-1"])
+
+    def test_create_with_null_categories_serializes_as_null_and_count_as_int(self):
+        data = {**self.valid_data, "id": "limit-count", "unit": "COUNT", "quantity": 5, "categoriesId": None}
+        serializer = LimitSerializer(data=data, context={"request": self._get_request()})
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        limit = serializer.save()
+
+        self.assertEqual(limit.categories.count(), 0)
+        self.assertIsNone(serializer.data["categoriesId"])
+        self.assertEqual(serializer.data["quantity"], 5)
+        self.assertIsInstance(serializer.data["quantity"], int)
+
+    def test_patch_categories_to_null_clears_links_and_keeps_limit(self):
+        serializer = LimitSerializer(data=self.valid_data, context={"request": self._get_request()})
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        limit = serializer.save()
+
+        patch_serializer = LimitSerializer(
+            limit,
+            data={"categoriesId": None},
+            partial=True,
+            context={"request": self._get_request()},
+        )
+        self.assertTrue(patch_serializer.is_valid(), patch_serializer.errors)
+        updated = patch_serializer.save()
+
+        self.assertTrue(Limit.objects.filter(id=limit.id).exists())
+        self.assertEqual(updated.categories.count(), 0)
+        self.assertIsNone(patch_serializer.data["categoriesId"])
+
+    def test_patch_without_categories_preserves_existing_categories(self):
+        serializer = LimitSerializer(data=self.valid_data, context={"request": self._get_request()})
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        limit = serializer.save()
+
+        patch_serializer = LimitSerializer(
+            limit,
+            data={"quantity": 75.00},
+            partial=True,
+            context={"request": self._get_request()},
+        )
+        self.assertTrue(patch_serializer.is_valid(), patch_serializer.errors)
+        updated = patch_serializer.save()
+
+        self.assertEqual(updated.quantity, Decimal("75.00"))
+        self.assertEqual(list(updated.categories.values_list("id", flat=True)), ["ser-cat-1"])
+
+    def test_patch_categories_to_empty_list_is_rejected(self):
+        serializer = LimitSerializer(data=self.valid_data, context={"request": self._get_request()})
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        limit = serializer.save()
+
+        patch_serializer = LimitSerializer(
+            limit,
+            data={"categoriesId": []},
+            partial=True,
+            context={"request": self._get_request()},
+        )
+        self.assertFalse(patch_serializer.is_valid())
+        self.assertIn("categoriesId", patch_serializer.errors)
+
+    def test_patch_unit_to_count_with_existing_fractional_quantity_is_rejected(self):
+        serializer = LimitSerializer(data=self.valid_data, context={"request": self._get_request()})
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        limit = serializer.save()
+
+        patch_serializer = LimitSerializer(
+            limit,
+            data={"unit": "COUNT"},
+            partial=True,
+            context={"request": self._get_request()},
+        )
+        self.assertFalse(patch_serializer.is_valid())
+        self.assertIn("quantity", patch_serializer.errors)
