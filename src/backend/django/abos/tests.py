@@ -1273,3 +1273,72 @@ class LimitViewSetTest(TestCase):
         self.client.force_authenticate(user=self.user)
         self.assertEqual(self.client.delete(url).status_code, status.HTTP_404_NOT_FOUND)
         self.assertTrue(Limit.objects.filter(pk="limit-api-1", user=self.other_user).exists())
+
+    def test_patch_recalculates_usage_and_preserves_omitted_fields(self):
+        self._create_subscription("own-stream", self.user, "EUR", self.streaming)
+        self._create_subscription("own-music", self.user, "EUR", self.music)
+        self.client.force_authenticate(user=self.user)
+        self.assertEqual(self._post_limit().status_code, status.HTTP_201_CREATED)
+        url = f"{self.URL}limit-api-1/"
+
+        response = self.client.patch(url, {"period": "yearly", "quantity": 300}, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json(), {
+            "id": "limit-api-1",
+            "createdAt": self.CREATED_AT,
+            "unit": "EUR",
+            "quantity": 300,
+            "period": "yearly",
+            "categoriesId": [self.streaming.pk],
+            "usage": {"used": 120, "excludedByCategoryCount": 1, "excludedByCurrencyCount": 0},
+        })
+
+        response = self.client.patch(url, {"categoriesId": None}, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIsNone(response.json()["categoriesId"])
+        self.assertEqual(response.json()["usage"], {
+            "used": 240, "excludedByCategoryCount": 0, "excludedByCurrencyCount": 0,
+        })
+        limit = Limit.objects.get(pk="limit-api-1")
+        self.assertEqual(limit.quantity, Decimal("300.00"))
+        self.assertEqual(limit.period, AggregationPeriod.YEARLY)
+        self.assertFalse(limit.categories.exists())
+
+    def test_patch_rejects_invalid_changes_without_saving(self):
+        self.client.force_authenticate(user=self.user)
+        self.assertEqual(self._post_limit(quantity=40.50).status_code, status.HTTP_201_CREATED)
+        url = f"{self.URL}limit-api-1/"
+
+        for data, field in (
+            ({"id": "renamed"}, "id"),
+            ({"createdAt": "2026-12-22T09:30:00Z", "quantity": 60}, "createdAt"),
+            ({"unit": "COUNT"}, "quantity"),
+            ({"quantity": 60, "categoriesId": []}, "categoriesId"),
+        ):
+            with self.subTest(data=data):
+                response = self.client.patch(url, data, format="json")
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertIn(field, response.json())
+
+        limit = Limit.objects.get()
+        self.assertEqual(limit.pk, "limit-api-1")
+        self.assertEqual(limit.createdAt, datetime.datetime.fromisoformat(self.CREATED_AT))
+        self.assertEqual(limit.unit, "EUR")
+        self.assertEqual(limit.quantity, Decimal("40.50"))
+        self.assertSequenceEqual(limit.categories.all(), [self.streaming])
+
+    def test_patch_requires_authentication_and_hides_other_users_limits(self):
+        self.client.force_authenticate(user=self.other_user)
+        self.assertEqual(self._post_limit().status_code, status.HTTP_201_CREATED)
+        url = f"{self.URL}limit-api-1/"
+
+        self.client.force_authenticate(user=None)
+        response = self.client.patch(url, {"quantity": 60}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+        self.client.force_authenticate(user=self.user)
+        response = self.client.patch(url, {"quantity": 60}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(Limit.objects.get(pk="limit-api-1").quantity, Decimal("40.00"))
