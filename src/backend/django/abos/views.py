@@ -71,12 +71,24 @@ def total_costs_view(request):
   })
 
 
-class LimitViewSet(mixins.CreateModelMixin, viewsets.GenericViewSet):
+class LimitViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, viewsets.GenericViewSet):
   serializer_class = LimitWithUsageSerializer
   permission_classes = [IsAuthenticated]
 
   def get_queryset(self):
-    return Limit.objects.filter(user_id=self.request.user.pk)
+    return (
+      Limit.objects.filter(user_id=self.request.user.pk)
+      .order_by("createdAt", "pk")
+      .prefetch_related("categories")
+    )
+
+  def get_serializer_context(self):
+    context = super().get_serializer_context()
+    if self.action == "list":
+      context["subscriptions"] = Subscription.objects.filter(
+        user_id=self.request.user.pk,
+      ).prefetch_related("categoryIds")
+    return context
 
   @extend_schema(request=LimitSerializer, responses={201: LimitWithUsageSerializer})
   @transaction.atomic

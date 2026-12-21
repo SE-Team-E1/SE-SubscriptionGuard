@@ -222,7 +222,7 @@ class LimitWithUsageSerializer(LimitSerializer):
 
   @extend_schema_field(LimitUsageSerializer)
   def get_usage(self, instance: Limit):
-    comparison = evaluate_limit(instance)
+    comparison = evaluate_limit(instance, subscriptions=self.context.get("subscriptions"))
     return LimitUsageSerializer({
       "used": comparison.used,
       "excludedByCategoryCount": comparison.excluded_by_category_count,
