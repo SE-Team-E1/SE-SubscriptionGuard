@@ -1,5 +1,5 @@
 from collections import defaultdict
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
 
 from drf_spectacular.utils import extend_schema, inline_serializer, OpenApiExample
 from rest_framework import viewsets, status, serializers
@@ -8,27 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from .models import Subscription, Provider, Category
 from .serializers import SubscriptionSerializer, ProviderSerializer, CategorySerializer
-
-
-# Anzahl Abrechnungsperioden pro Jahr je Einheit von renewal_unit
-PERIODS_PER_YEAR = {
-  "days": Decimal(365),
-  "weeks": Decimal(52),
-  "months": Decimal(12),
-  "years": Decimal(1),
-}
-CENT = Decimal("0.01")
-
-
-def _yearly_cost(subscription):
-  # Altdaten ohne Abrechnungszyklus werden wie 1 Monat behandelt (Model-Default)
-  renewal_amount = subscription.renewal_amount or 1
-  renewal_unit = subscription.renewal_unit or "months"
-  return subscription.price.amount * PERIODS_PER_YEAR[renewal_unit] / renewal_amount
-
-
-def _format_amount(amount):
-  return format(amount.quantize(CENT, rounding=ROUND_HALF_UP), "f")
+from .services import format_amount, yearly_cost
 
 
 @extend_schema(
@@ -68,13 +48,13 @@ def _format_amount(amount):
 def total_costs_view(request):
   yearly_totals = defaultdict(Decimal)
   for subscription in Subscription.objects.filter(user=request.user):
-    yearly_totals[str(subscription.price_currency)] += _yearly_cost(subscription)
+    yearly_totals[str(subscription.price_currency)] += yearly_cost(subscription)
 
   return Response({
     "totals": {
       currency: {
-        "monthly": _format_amount(yearly / 12),
-        "yearly": _format_amount(yearly),
+        "monthly": format_amount(yearly / 12),
+        "yearly": format_amount(yearly),
       }
       for currency, yearly in yearly_totals.items()
     }
