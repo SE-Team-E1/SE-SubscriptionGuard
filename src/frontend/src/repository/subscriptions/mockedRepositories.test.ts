@@ -1,4 +1,4 @@
-import {describe, expect, test, it} from 'vitest'
+import {describe, expect, test} from 'vitest'
 import {
   MockedCategoryRepository,
   MockedProviderRepository,
@@ -51,14 +51,14 @@ describe("mocked subscription repository", () => {
   })
   test("finds all subscriptions that were inserted", async () => {
     const repository = new MockedSubscriptionRepository();
-    let testDTOs = createTestSubscriptionDTO(3)
+    const testDTOs = createTestSubscriptionDTO(3)
 
-    for(let dto of testDTOs) {
-      let insertRes  = await repository.insert(dto);
+    for(const dto of testDTOs) {
+      const insertRes  = await repository.insert(dto);
       expect(insertRes).toEqual(dto);
     }
 
-    let findAllRes = await repository.findAll();
+    const findAllRes = await repository.findAll();
     expect(testDTOs).toEqual(findAllRes);
   })
 })
@@ -71,31 +71,31 @@ describe("mocked provider repository", () => {
   })
   test("finds no provider by id if no matching provider was inserted", async () => {
     const repository = new MockedProviderRepository();
-    await expect(repository.findByIds(["123"])).rejects.toThrow();
+    await expect(repository.findByIds(["123"])).rejects.toThrow("Could not find provider");
   })
   test("finds providers by id that were inserted", async () => {
     const repository = new MockedProviderRepository();
-    let testDTOs = createTestProviderDTO(3)
+    const testDTOs = createTestProviderDTO(3)
 
-    for(let dto of testDTOs) {
-      let insertRes  = await repository.insert(dto);
+    for(const dto of testDTOs) {
+      const insertRes  = await repository.insert(dto);
       expect(insertRes).toEqual(dto);
     }
 
     const dtosToFind = testDTOs.slice(0,3)
-    let findIdsRes = await repository.findByIds(dtosToFind.map(dto => dto.id));
+    const findIdsRes = await repository.findByIds(dtosToFind.map(dto => dto.id));
     expect(findIdsRes).toEqual(dtosToFind);
   })
   test("finds all providers that were inserted", async () => {
     const repository = new MockedProviderRepository();
-    let testDTOs = createTestProviderDTO(3)
+    const testDTOs = createTestProviderDTO(3)
 
-    for(let dto of testDTOs) {
-      let insertRes  = await repository.insert(dto);
+    for(const dto of testDTOs) {
+      const insertRes  = await repository.insert(dto);
       expect(insertRes).toEqual(dto);
     }
 
-    let findAllRes = await repository.findAll();
+    const findAllRes = await repository.findAll();
     expect(testDTOs).toEqual(findAllRes);
   })
 })
@@ -106,34 +106,35 @@ describe("mocked category repository", () => {
     const categories:RestCategoryDTO[] = await repository.findAll();
     expect(categories).not.toEqual([])
   })
-  it.skip("finds no category by id if no matching category was inserted", async () => {
+  test("finds no category by id if no matching category was inserted", async () => {
     const repository = new MockedCategoryRepository();
-    await expect(repository.findByIds(["123"])).rejects.toThrow();
+    await expect(repository.findByIds(["123"])).rejects.toThrow("Could not find category");
   })
-  it.skip("finds categories by id that were inserted", async () => {
+  test("finds categories by id that were inserted", async () => {
     const repository = new MockedCategoryRepository();
-    let testDTOs = createTestCategoryDTO(3)
+    const testDTOs = createTestCategoryDTO(3)
 
-    for(let dto of testDTOs) {
-      let insertRes  = await repository.insert(dto);
+    for(const dto of testDTOs) {
+      const insertRes  = await repository.insert(dto);
       expect(insertRes).toEqual(dto);
     }
 
     const dtosToFind = testDTOs.slice(0,3)
-    let findIdsRes = await repository.findByIds(dtosToFind.map(dto => dto.id));
+    const findIdsRes = await repository.findByIds(dtosToFind.map(dto => dto.id));
     expect(findIdsRes).toEqual(dtosToFind);
   })
-  it.skip("finds all categories that were inserted", async () => {
+  test("finds default categories and all categories that were inserted", async () => {
     const repository = new MockedCategoryRepository();
-    let testDTOs = createTestCategoryDTO(3)
+    const defaultCategories = await repository.findAll();
+    const testDTOs = createTestCategoryDTO(3)
 
-    for(let dto of testDTOs) {
-      let insertRes  = await repository.insert(dto);
+    for(const dto of testDTOs) {
+      const insertRes  = await repository.insert(dto);
       expect(insertRes).toEqual(dto);
     }
 
-    let findAllRes = await repository.findAll();
-    expect(testDTOs).toEqual(findAllRes);
+    const findAllRes = await repository.findAll();
+    expect(findAllRes).toEqual([...defaultCategories, ...testDTOs]);
   })
 })
 
