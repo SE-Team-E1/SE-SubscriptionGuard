@@ -2,6 +2,8 @@ from rest_framework import serializers
 from .models import Subscription, Provider, Category, Currency, Limit
 from decimal import Decimal
 
+_UNSET = object()
+
 
 class PriceSerializer(serializers.Serializer):
   amount = serializers.DecimalField(max_digits=10, decimal_places=2, coerce_to_string=False)
@@ -101,4 +103,97 @@ class SubscriptionSerializer(serializers.ModelSerializer):
       setattr(instance, attr, value)
 
     instance.save()
+    return instance
+
+
+class LimitSerializer(serializers.ModelSerializer):
+  createdAt = serializers.DateTimeField()
+  unit = serializers.ChoiceField(choices=Limit.UNIT_CHOICES)
+  quantity = serializers.DecimalField(
+    max_digits=10,
+    decimal_places=2,
+    min_value=Decimal("0.01"),
+    coerce_to_string=False,
+  )
+  period = serializers.ChoiceField(choices=Limit.Period.choices)
+  categoriesId = serializers.ManyRelatedField(
+    child_relation=serializers.PrimaryKeyRelatedField(queryset=Category.objects.all()),
+    source="categories",
+    allow_null=True,
+    allow_empty=False,
+  )
+
+  class Meta:
+    model = Limit
+    fields = [
+      "id",
+      "createdAt",
+      "unit",
+      "quantity",
+      "period",
+      "categoriesId",
+    ]
+
+  """
+  Validates the categoriesId field so its either null or contains at least one category ID in the list.
+  The state of an empty category list is invalid, because a limit just works when categories are set as filter
+  or no filter criteria is given, then null/none is the correct value. 
+  """
+  def validate_categoriesId(self, value):
+    if value is not None and len(value) == 0:
+      raise serializers.ValidationError(
+        "categoriesId must be null for all categories or contain at least one category ID."
+      )
+    return value
+
+  """
+  Validates the quantity is a whole number when unit equals COUNT.
+  """
+  def validate(self, attrs):
+    unit = attrs.get("unit", self.instance.unit if self.instance else None)
+    quantity = attrs.get("quantity", self.instance.quantity if self.instance else None)
+
+    if unit == Limit.UNIT_COUNT and quantity is not None:
+      if quantity != quantity.to_integral_value():
+        raise serializers.ValidationError({
+          "quantity": "Quantity must be a whole number when unit is COUNT.",
+        })
+
+    return attrs
+
+  """
+  Converts the quantity to an integer when unit equals COUNT.
+  Converts the categoriesId to None if it is an empty list.
+  """
+  def to_representation(self, instance):
+    data = super().to_representation(instance)
+    if not data["categoriesId"]:
+      data["categoriesId"] = None
+    if instance.unit == Limit.UNIT_COUNT and data["quantity"] is not None:
+      data["quantity"] = int(instance.quantity)
+    return data
+
+  def create(self, validated_data):
+    categories = validated_data.pop("categories", None)
+    limit = Limit.objects.create(
+      user=self.context["request"].user,
+      **validated_data,
+    )
+    if categories is not None:
+      limit.categories.set(categories)
+    return limit
+
+  def update(self, instance, validated_data):
+    categories = validated_data.pop("categories", _UNSET)
+
+    for attr, value in validated_data.items():
+      setattr(instance, attr, value)
+
+    instance.save()
+
+    if categories is None:
+      instance.categories.clear()
+    elif categories is not _UNSET:
+      instance.categories.set(categories)
+
     return instance
