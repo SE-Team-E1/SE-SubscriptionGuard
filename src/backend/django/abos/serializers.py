@@ -1,11 +1,11 @@
 from rest_framework import serializers
-from .models import Subscription, Provider, Category
+from .models import Subscription, Provider, Category, Currency, Limit
 from decimal import Decimal
 
 
 class PriceSerializer(serializers.Serializer):
   amount = serializers.DecimalField(max_digits=10, decimal_places=2, coerce_to_string=False)
-  currency = serializers.ChoiceField(choices=["EUR", "USD", "GBP"])
+  currency = serializers.ChoiceField(choices=Currency.choices)
 
 
 class RenewalSerializer(serializers.Serializer):
