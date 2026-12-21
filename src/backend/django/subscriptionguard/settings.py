@@ -165,6 +165,13 @@ REST_FRAMEWORK = {
   ),
 }
 
+SPECTACULAR_SETTINGS = {
+    "ENUM_NAME_OVERRIDES": {
+        "RenewalUnitEnum": "abos.models.RenewalUnit",
+        "LimitUnitEnum": "abos.models.LIMIT_UNIT_CHOICES",
+    },
+}
+
 # JWT Configuration
 from datetime import timedelta
 

@@ -72,12 +72,13 @@ class Subscription(models.Model):
   bookingDate = models.DateField(null=True, blank=True)
 
 
+LIMIT_UNIT_COUNT = "COUNT"
+LIMIT_UNIT_CHOICES = [(LIMIT_UNIT_COUNT, "Count"), *Currency.choices]
+
+
 class Limit(models.Model):
-  UNIT_COUNT = "COUNT"
-  UNIT_CHOICES = [
-    (UNIT_COUNT, "Count"),
-    *Currency.choices,
-  ]
+  UNIT_COUNT = LIMIT_UNIT_COUNT
+  UNIT_CHOICES = LIMIT_UNIT_CHOICES
 
   id = models.CharField(primary_key=True)
   user = models.ForeignKey(
