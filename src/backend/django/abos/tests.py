@@ -1248,3 +1248,28 @@ class LimitViewSetTest(TestCase):
             "excludedByCategoryCount": 0,
             "excludedByCurrencyCount": 0,
         })
+
+    def test_delete_own_limit_keeps_its_category(self):
+        self.client.force_authenticate(user=self.user)
+        self.assertEqual(self._post_limit().status_code, status.HTTP_201_CREATED)
+        url = f"{self.URL}limit-api-1/"
+
+        response = self.client.delete(url)
+
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertEqual(response.content, b"")
+        self.assertFalse(Limit.objects.filter(pk="limit-api-1").exists())
+        self.assertTrue(Category.objects.filter(pk=self.streaming.pk).exists())
+        self.assertEqual(self.client.delete(url).status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_delete_requires_authentication_and_hides_other_users_limits(self):
+        self.client.force_authenticate(user=self.other_user)
+        self.assertEqual(self._post_limit().status_code, status.HTTP_201_CREATED)
+        url = f"{self.URL}limit-api-1/"
+
+        self.client.force_authenticate(user=None)
+        self.assertEqual(self.client.delete(url).status_code, status.HTTP_401_UNAUTHORIZED)
+
+        self.client.force_authenticate(user=self.user)
+        self.assertEqual(self.client.delete(url).status_code, status.HTTP_404_NOT_FOUND)
+        self.assertTrue(Limit.objects.filter(pk="limit-api-1", user=self.other_user).exists())

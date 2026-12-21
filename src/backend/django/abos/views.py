@@ -71,7 +71,12 @@ def total_costs_view(request):
   })
 
 
-class LimitViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, viewsets.GenericViewSet):
+class LimitViewSet(
+  mixins.CreateModelMixin,
+  mixins.ListModelMixin,
+  mixins.DestroyModelMixin,
+  viewsets.GenericViewSet,
+):
   serializer_class = LimitWithUsageSerializer
   permission_classes = [IsAuthenticated]
 
