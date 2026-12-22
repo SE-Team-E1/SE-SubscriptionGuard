@@ -69,6 +69,39 @@ describe('SideMenu', () => {
     expect(titles).toEqual(['Account', 'Settings', 'Privacy Dashboard'])
   })
 
+  test('opens the account page and closes the menu', async () => {
+    // Arrange
+    const { wrapper, router } = await mountAppAt('/overview')
+    mounted = wrapper
+    await openMenu(wrapper)
+    const account = wrapper
+      .findAll('.side-menu .v-list-item')
+      .find((item) => item.text() === 'Account')
+
+    // Act
+    await account?.trigger('click')
+    await flushPromises()
+
+    // Assert
+    expect(router.currentRoute.value.name).toBe('account')
+    expect(isMenuOpen(wrapper)).toBe(false)
+  })
+
+  test('returns from the account page with the back arrow in the header', async () => {
+    // Arrange
+    const { wrapper, router } = await mountAppAt('/overview')
+    mounted = wrapper
+    await router.push('/account')
+    await flushPromises()
+
+    // Act
+    await wrapper.find('[aria-label="Zurück"]').trigger('click')
+    await flushPromises()
+
+    // Assert
+    expect(router.currentRoute.value.path).toBe('/overview')
+  })
+
   test('closes with the back arrow', async () => {
     // Arrange
     const { wrapper } = await mountAppAt('/overview')
