@@ -31,6 +31,10 @@ import type { AuthRepository } from "@/repository/auth/repositories.ts";
 import { MockedAuthRepository } from "@/repository/auth/mockedRepositories.ts";
 import { RestAuthRepository } from "@/repository/auth/restRepositories.ts";
 import { useSessionStore } from "@/stores/session.ts";
+import type { SettingsRepository } from "@/repository/settings/repositories.ts";
+import { LocalStorageSettingsRepository } from "@/repository/settings/localStorageRepositories.ts";
+import { useSettingsStore } from "@/stores/settings.ts";
+import { installThemeSync } from "@/feature/settings/themeSync.ts";
 import { AuthSessionService } from "@/feature/login/services/authSessionService.ts";
 import {
   RestCategoryRepository,
@@ -129,6 +133,10 @@ if (useMockRepositories) {
 }
 
 app.provide<AuthSessionService, string>("authSessionService", new AuthSessionService(authRepository, session));
+
+// Settings stay on the device, so mock mode uses the same repository.
+app.provide<SettingsRepository, string>("settingsRepository", new LocalStorageSettingsRepository());
+installThemeSync(useSettingsStore(pinia), vuetify.theme)
 
 installSessionGuard(router, session)
 

@@ -66,7 +66,25 @@ describe('SideMenu', () => {
 
     // Assert
     const titles = wrapper.findAll('.side-menu .v-list-item-title').map((item) => item.text())
-    expect(titles).toEqual(['Account', 'Settings', 'Privacy Dashboard'])
+    expect(titles).toEqual(['Account', 'Einstellungen', 'Privacy Dashboard'])
+  })
+
+  test.each(['/list', '/overview'])('leads from %s to the settings page', async (path) => {
+    // Arrange
+    const { wrapper, router } = await mountAppAt(path)
+    mounted = wrapper
+    await openMenu(wrapper)
+    const entry = wrapper
+      .findAll('.side-menu .v-list-item')
+      .find((item) => item.text() === 'Einstellungen')
+
+    // Act
+    await entry!.trigger('click')
+    await flushPromises()
+
+    // Assert
+    expect(router.currentRoute.value.path).toBe('/settings')
+    expect(isMenuOpen(wrapper)).toBe(false)
   })
 
   test('closes with the back arrow', async () => {

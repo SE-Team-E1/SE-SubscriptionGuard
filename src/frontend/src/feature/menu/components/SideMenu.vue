@@ -12,7 +12,7 @@ const isOpen = defineModel<boolean>({ required: true })
 
 const entries = [
   { title: 'Account', icon: mdiAccountCircleOutline, ref: ''},
-  { title: 'Settings', icon: mdiCogOutline, ref: ''},
+  { title: 'Einstellungen', icon: mdiCogOutline, ref: '/settings'},
   { title: 'Privacy Dashboard', icon: mdiShieldOutline, ref: ''},
 ]
 </script>
@@ -41,7 +41,7 @@ const entries = [
         :key="entry.title"
         :title="entry.title"
         :prepend-icon="entry.icon"
-        :to="entry.ref"
+        :to="entry.ref || undefined"
         variant="tonal"
         rounded="lg"
         link
