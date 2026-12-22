@@ -23,6 +23,12 @@ export const routes: RouteRecordRaw[] = [
     meta: { pageTitle: 'Subscriptions', requiresAuth: true },
   },
   {
+    path: '/settings',
+    name: 'settings',
+    component: () => import('@/feature/settings/view/SettingsView.vue'),
+    meta: { pageTitle: 'Einstellungen', requiresAuth: true },
+  },
+  {
     path: '/login',
     name: 'login',
     component: () => import('../feature/login/view/LoginView.vue'),

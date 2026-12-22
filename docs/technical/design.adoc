@@ -135,7 +135,14 @@ Container_Boundary(spa, "Vue.js SPA (Browser)") {
     Component(side_menu, "SideMenu", "Vue Component / Vuetify", "Temporärer Drawer von rechts über der aktuellen Seite")
   }
 
+  Container_Boundary(feature_settings, "Feature: Einstellungen") {
+    Component(settings_view, "SettingsView", "Vue Component / Vuetify", "Zeigt je Einstellungs-Definition eine Auswahl an")
+    Component(settings_store, "useSettingsStore", "Pinia Store", "Hält die Einstellungen und speichert Änderungen")
+    Component(theme_sync, "installThemeSync", "TypeScript Funktion", "Überträgt den Display-Modus auf das Vuetify-Theme")
+  }
+
   Container_Boundary(infra, "Infrastruktur") {
+    Component(settings_repo, "LocalStorageSettingsRepository", "TypeScript Class", "Lädt und speichert die Einstellungen im localStorage")
     Component(sub_repo, "RestSubscriptionRepository", "TypeScript Class", "CRUD-Operationen für Abos via /api/subscriptions/")
     Component(cat_repo, "RestCategoryRepository", "TypeScript Class", "Kategorien laden und anlegen via /api/categories/")
     Component(prov_repo, "RestProviderRepository", "TypeScript Class", "Provider laden und anlegen via /api/providers/")
@@ -167,6 +174,10 @@ Rel(session_guard, session_store, "liest isAuthenticated")
 Rel(sub_repo, session_store, "liest accessToken")
 
 Rel(app_bar, side_menu, "enthält")
+Rel(side_menu, settings_view, "navigiert zu /settings")
+Rel(settings_view, settings_store, "liest / ändert")
+Rel(theme_sync, settings_store, "beobachtet themeMode")
+Rel(settings_store, settings_repo, "load / save")
 
 Rel(add_view, add_composable, "nutzt")
 Rel(add_view, category_picker, "enthält")
@@ -228,8 +239,24 @@ NOTE: `main.ts` stellt standardmäßig die REST-Repositories bereit (`RestSubscr
 | Props `title`, `hideMenu`; `SideMenu` (über `v-model`)
 
 | SideMenu
-| Von rechts über der aktuellen Seite liegendes Menü mit den Einträgen Account, Settings, Export, Import und Privacy Dashboard; schließt über den Zurück-Pfeil oder einen Klick neben das Menü. Die Einträge haben noch kein Ziel, da die Seiten noch nicht existieren
+| Von rechts über der aktuellen Seite liegendes Menü mit den Einträgen Account, Einstellungen und Privacy Dashboard; schließt über den Zurück-Pfeil oder einen Klick neben das Menü. Einstellungen führt zu `/settings`; die übrigen Einträge haben noch kein Ziel, da die Seiten noch nicht existieren
 | `v-model` (Öffnungszustand); Vuetify `v-navigation-drawer`
+
+| SettingsView
+| Je Eintrag in `settingDefinitions` eine Auswahl rendern; Änderungen an den Store weitergeben; Hinweis anzeigen, wenn das Speichern fehlschlägt
+| `useSettingsStore` (ausgehend); Vue Router `/settings` (`requiresAuth`)
+
+| useSettingsStore
+| Einstellungen (`Settings`) halten; `update(key, value)` wendet den Wert sofort an und speichert ihn; `hasSaveError`
+| `SettingsRepository` (ausgehend); Pinia
+
+| installThemeSync
+| Gespeicherten Display-Modus (`system`, `light`, `dark`) beim Start und bei jeder Änderung auf das Vuetify-Theme anwenden; `system` folgt der Einstellung des Betriebssystems
+| `useSettingsStore`; Vuetify `theme.change()`
+
+| LocalStorageSettingsRepository
+| Einstellungen als JSON unter `subscriptionguard.settings` speichern; fehlende oder ungültige Werte je Schlüssel durch den Standardwert ersetzen
+| `SettingsRepository` (implementiert); `window.localStorage`
 
 | AddSubscriptionView
 | Formular zur Abo-Erfassung rendern; Nutzereingaben an `useSubscriptionCreation` weitergeben; Ladezustand und Fehler anzeigen
@@ -656,6 +683,14 @@ Ist der Refresh-Token ungültig oder abgelaufen, antwortet das Backend mit `401`
 ---
 
 == Eingesetzte Muster & Konventionen
+
+=== Neue Einstellung ergänzen
+
+. Feld, Standardwert und erlaubte Werte in `src/domain/settingsModel.ts` eintragen; der Compiler meldet fehlende Angaben.
+. Eintrag mit Titel, Icon und Optionen in `src/feature/settings/settingDefinitions.ts` anlegen; die Seite rendert ihn ohne weitere Änderung.
+. Die Wirkung der Einstellung dort implementieren, wo sie gebraucht wird (Vorbild: `installThemeSync`).
+
+Store und Repository bleiben unverändert. Bereits gespeicherte Werte bleiben erhalten.
 
 === Designmuster
 
