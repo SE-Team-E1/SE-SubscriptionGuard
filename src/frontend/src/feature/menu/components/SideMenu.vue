@@ -4,14 +4,12 @@ import {
   mdiArrowLeft,
   mdiCogOutline,
   mdiShieldOutline,
-  mdiTrayArrowDown,
-  mdiTrayArrowUp,
 } from '@mdi/js'
 
 const isOpen = defineModel<boolean>({ required: true })
 
 const entries = [
-  { title: 'Account', icon: mdiAccountCircleOutline, ref: ''},
+  { title: 'Account', icon: mdiAccountCircleOutline, ref: '/account'},
   { title: 'Settings', icon: mdiCogOutline, ref: ''},
   { title: 'Privacy Dashboard', icon: mdiShieldOutline, ref: ''},
 ]
