@@ -285,7 +285,8 @@ class SubscriptionSerializerTest(TestCase):
             bookingDate="2024-01-15",
             user=self.user,
         )
-        data = {**self.valid_data, "price": {"amount": 14.99, "currency": "USD"}}
+        subscription.refresh_from_db()
+        data = {**self.valid_data, "id": "sub-2", "price": {"amount": 14.99, "currency": "USD"}}
         serializer = SubscriptionSerializer(
             subscription,
             data=data,
@@ -315,9 +316,10 @@ class SubscriptionSerializerTest(TestCase):
             bookingDate="2024-01-15",
             user=self.user,
         )
+        subscription.refresh_from_db()
         serializer = SubscriptionSerializer(
             subscription,
-            data=self.valid_data,
+            data={**self.valid_data, "id": "sub-3"},
             context={"request": self._get_request()}
         )
 
@@ -428,6 +430,25 @@ class SubscriptionSerializerTest(TestCase):
         self.assertFalse(is_valid)
         self.assertIn("name", serializer.errors)
 
+
+    # -------------------------
+    # Gesperrte Felder (id, createdAt)
+    # -------------------------
+
+    def test_create_accepts_id_and_created_at(self):
+        # Arrange
+        serializer = SubscriptionSerializer(
+            data=self.valid_data,
+            context={"request": self._get_request()}
+        )
+
+        # Act
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        subscription = serializer.save()
+
+        # Assert
+        self.assertEqual(subscription.id, "sub-1")
+        self.assertEqual(subscription.createdAt.isoformat(), "2024-01-01T00:00:00+00:00")
 
 class TotalCostsViewTest(TestCase):
 
@@ -599,3 +620,144 @@ class TotalCostsViewTest(TestCase):
         # Assert
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.json(), {"totals": {"EUR": {"monthly": "9.99", "yearly": "119.88"}}})
+
+
+class SubscriptionUpdateApiTest(TestCase):
+
+    def setUp(self):
+        self.client = APIClient()
+        self.user = User.objects.create_user(username="update-user", password="test-password")
+        self.other_user = User.objects.create_user(username="other-update-user", password="test-password")
+        self.provider = Provider.objects.create(id="update-provider", name="Netflix")
+        self.other_provider = Provider.objects.create(id="update-provider-2", name="Disney")
+        self.category = Category.objects.create(id="update-category", name="Streaming", icon="🎬")
+        self.subscription = self._create_subscription("update-sub", self.user)
+        self.url = "/api/subscriptions/update-sub/"
+        self.full_data = {
+            "id": "update-sub",
+            "createdAt": "2024-01-01T00:00:00Z",
+            "name": "Netflix Premium",
+            "providerId": "update-provider-2",
+            "categoriesId": ["update-category"],
+            "price": {"amount": 17.99, "currency": "EUR"},
+            "renewal": {"amount": 1, "unit": "years"},
+            "bookingDate": "2024-02-01",
+        }
+
+    def _create_subscription(self, subscription_id, user):
+        return Subscription.objects.create(
+            id=subscription_id,
+            createdAt="2024-01-01T00:00:00Z",
+            name="Netflix",
+            providerId=self.provider,
+            price=9.99,
+            price_currency="EUR",
+            renewal_amount=1,
+            renewal_unit="months",
+            bookingDate="2024-01-15",
+            user=user,
+        )
+
+    def test_put_replaces_all_fields(self):
+        # Arrange
+        self.client.force_authenticate(user=self.user)
+
+        # Act
+        response = self.client.put(self.url, self.full_data, format="json")
+
+        # Assert
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.json())
+        self.subscription.refresh_from_db()
+        self.assertEqual(self.subscription.name, "Netflix Premium")
+        self.assertEqual(self.subscription.providerId, self.other_provider)
+        self.assertEqual(float(self.subscription.price.amount), 17.99)
+        self.assertEqual(self.subscription.renewal_unit, "years")
+        self.assertEqual(str(self.subscription.bookingDate), "2024-02-01")
+        self.assertEqual(list(self.subscription.categoryIds.all()), [self.category])
+        self.assertEqual(response.json()["name"], "Netflix Premium")
+        self.assertEqual(response.json()["price"], {"amount": 17.99, "currency": "EUR"})
+
+    def test_put_without_required_field_fails(self):
+        # Arrange
+        data = {k: v for k, v in self.full_data.items() if k != "price"}
+        self.client.force_authenticate(user=self.user)
+
+        # Act
+        response = self.client.put(self.url, data, format="json")
+
+        # Assert
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("price", response.json())
+
+    def test_patch_changes_only_given_fields(self):
+        # Arrange
+        self.client.force_authenticate(user=self.user)
+
+        # Act
+        response = self.client.patch(self.url, {"name": "Netflix Basic"}, format="json")
+
+        # Assert
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.json())
+        self.subscription.refresh_from_db()
+        self.assertEqual(self.subscription.name, "Netflix Basic")
+        self.assertEqual(float(self.subscription.price.amount), 9.99)
+
+    def test_patch_empty_name_fails_and_keeps_data(self):
+        # Arrange
+        self.client.force_authenticate(user=self.user)
+
+        # Act
+        response = self.client.patch(self.url, {"name": ""}, format="json")
+
+        # Assert
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("name", response.json())
+        self.subscription.refresh_from_db()
+        self.assertEqual(self.subscription.name, "Netflix")
+
+    def test_patch_other_id_fails_and_creates_no_copy(self):
+        # Arrange
+        self.client.force_authenticate(user=self.user)
+
+        # Act
+        response = self.client.patch(self.url, {"id": "neue-id"}, format="json")
+
+        # Assert
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("id", response.json())
+        self.assertEqual(list(Subscription.objects.values_list("id", flat=True)), ["update-sub"])
+
+    def test_put_other_created_at_fails(self):
+        # Arrange
+        data = {**self.full_data, "createdAt": "2030-01-01T00:00:00Z"}
+        self.client.force_authenticate(user=self.user)
+
+        # Act
+        response = self.client.put(self.url, data, format="json")
+
+        # Assert
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("createdAt", response.json())
+        self.subscription.refresh_from_db()
+        self.assertEqual(self.subscription.name, "Netflix")
+
+    def test_patch_other_users_subscription_returns_404(self):
+        # Arrange
+        self._create_subscription("foreign-sub", self.other_user)
+        self.client.force_authenticate(user=self.user)
+
+        # Act
+        response = self.client.patch("/api/subscriptions/foreign-sub/", {"name": "Gekapert"}, format="json")
+
+        # Assert
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(Subscription.objects.get(id="foreign-sub").name, "Netflix")
+
+    def test_update_requires_authentication(self):
+        # Arrange: Client ist nicht authentifiziert (siehe setUp)
+
+        # Act
+        response = self.client.patch(self.url, {"name": "Netflix Basic"}, format="json")
+
+        # Assert
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
