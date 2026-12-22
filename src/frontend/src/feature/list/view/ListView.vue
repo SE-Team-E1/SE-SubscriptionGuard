@@ -8,9 +8,10 @@ import {
 import useSubscriptionList from "@/feature/list/composables/useSubscriptionList.ts";
 import type { SubscriptionListIssue } from '@/feature/list/services/listSubscriptionService';
 import {onMounted} from "vue";
+import {formatSubscriptionCount} from "@/feature/list/format";
 import {currencySymbols, type Currency, type Price, type RenewalPeriod} from "@/domain/domain";
 
-const {list, subscriptionLoadIssues, providerLoadFailed, categoryLoadFailed, isLoading, hasListLoadError, loadList} = useSubscriptionList();
+const {list, subscriptionCount, subscriptionLoadIssues, providerLoadFailed, categoryLoadFailed, isLoading, hasListLoadError, loadList} = useSubscriptionList();
 
 const issueMessages: Record<SubscriptionListIssue['reason'], string> = {
   'provider-missing': 'provider unavailable',
@@ -83,6 +84,10 @@ onMounted(() => {
       <v-btn class="mt-3" variant="tonal" @click="loadList">Try again</v-btn>
     </v-alert>
 
+    <p v-if="subscriptionCount !== null" class="list-count" aria-live="polite">
+      {{ formatSubscriptionCount(subscriptionCount) }}
+    </p>
+
     <v-empty-state
       v-if="list.length === 0 && subscriptionLoadIssues.length === 0"
       class="list-state"
@@ -131,6 +136,9 @@ onMounted(() => {
 .list-warning ul {
   padding-left: 20px;
   overflow-wrap: anywhere;
+}
+.list-count {
+  margin: 8px var(--horizontal-screen-padding);
 }
 .list-state {
   min-height: 220px;

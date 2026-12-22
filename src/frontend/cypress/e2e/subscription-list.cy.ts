@@ -25,6 +25,7 @@ function login() {
 
 beforeEach(() => {
   stubLogin()
+  cy.intercept({ method: 'GET', pathname: '/api/subscriptions/count/' }, { body: { count: 1 } })
 })
 
 function stubCatalogs() {

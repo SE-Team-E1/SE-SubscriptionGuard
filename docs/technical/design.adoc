@@ -125,13 +125,14 @@ Container_Boundary(spa, "Vue.js SPA (Browser)") {
   }
 
   Container_Boundary(feature_list, "Feature: Abo-Liste") {
-    Component(list_view, "ListView", "Vue Component / Vuetify", "Zeigt alle Abonnements des Nutzers an")
-    Component(list_composable, "useSubscriptionList", "Vue Composable", "Delegiert an ListSubscriptionService; hält reaktive Liste der Subscription-Entitäten")
+    Component(list_view, "ListView", "Vue Component / Vuetify", "Zeigt alle Abonnements des Nutzers und deren Anzahl an")
+    Component(list_composable, "useSubscriptionList", "Vue Composable", "Delegiert an ListSubscriptionService und CountSubscriptionsService; hält reaktive Liste der Subscription-Entitäten und deren Anzahl")
     Component(list_service, "ListSubscriptionService", "TypeScript Class", "Lädt Abo-DTOs; hydratiert Provider und Kategorien parallel; gibt Subscription-Entitäten zurück")
+    Component(count_service, "CountSubscriptionsService", "TypeScript Class", "Lädt die Anzahl der Abos des Nutzers vom Count-Endpunkt")
   }
 
   Container_Boundary(infra, "Infrastruktur") {
-    Component(sub_repo, "RestSubscriptionRepository", "TypeScript Class", "CRUD-Operationen für Abos via /api/subscriptions/")
+    Component(sub_repo, "RestSubscriptionRepository", "TypeScript Class", "CRUD-Operationen und Anzahl für Abos via /api/subscriptions/")
     Component(cat_repo, "RestCategoryRepository", "TypeScript Class", "Kategorien laden und anlegen via /api/categories/")
     Component(prov_repo, "RestProviderRepository", "TypeScript Class", "Provider laden und anlegen via /api/providers/")
     Component(mock_repos, "MockedRepositories", "TypeScript Classes", "In-Memory-Implementierungen aller Repositories; in main.ts nur im Dev-Mock-Modus bereitgestellt")
@@ -145,7 +146,7 @@ Container_Boundary(spa, "Vue.js SPA (Browser)") {
 }
 
 Container_Boundary(django, "Django Backend (Server)") {
-  Component(sub_viewset, "SubscriptionViewSet", "DRF ModelViewSet", "CRUD-Endpunkte für Abos; filtert auf den angemeldeten Nutzer")
+  Component(sub_viewset, "SubscriptionViewSet", "DRF ModelViewSet", "CRUD-Endpunkte und Count-Aktion für Abos; filtert auf den angemeldeten Nutzer")
   Component(sub_serializer, "SubscriptionSerializer", "DRF Serializer", "Validiert und mappt JSON zu Django-Model und zurück")
   Component(sub_model, "Subscription", "Django Model", "ORM-Modell mit FK zu Provider und M2M zu Category")
   Component(cat_prov_model, "Category / Provider", "Django Models", "Stammdaten für Kategorien und Vertragspartner")
@@ -169,11 +170,13 @@ Rel(add_service, cat_repo, "liest / schreibt Kategorien")
 Rel(add_service, prov_repo, "liest / schreibt Provider")
 Rel(list_view, list_composable, "nutzt")
 Rel(list_composable, list_service, "delegiert an")
+Rel(list_composable, count_service, "delegiert an")
+Rel(count_service, sub_repo, "liest Anzahl (count)")
 Rel(list_service, sub_repo, "liest Abos (findAll)")
 Rel(list_service, cat_repo, "liest Kategorien (findByIds)")
 Rel(list_service, prov_repo, "liest Provider (findByIds)")
 
-Rel(sub_repo, sub_viewset, "POST/GET /api/subscriptions/", "HTTPS / JSON")
+Rel(sub_repo, sub_viewset, "POST/GET /api/subscriptions/ und GET /api/subscriptions/count/", "HTTPS / JSON")
 Rel(cat_repo, cat_prov_model, "GET/POST /api/categories/", "HTTPS / JSON")
 Rel(prov_repo, cat_prov_model, "GET/POST /api/providers/", "HTTPS / JSON")
 Rel(auth_repo, auth_views, "POST /api/auth/login|register|refresh/", "HTTPS / JSON")
@@ -233,19 +236,23 @@ NOTE: `main.ts` stellt standardmäßig die REST-Repositories bereit (`RestSubscr
 | `SubscriptionRepository`, `CategoryRepository`, `ProviderRepository` (ausgehend)
 
 | ListView
-| Abo-Liste rendern; ruft `loadList()` beim Laden auf; Ladezustand anzeigen
+| Abo-Liste rendern; ruft `loadList()` beim Laden auf; Ladezustand anzeigen; Anzahl der Abos als „n Abos“ bzw. „1 Abo“ anzeigen, nicht während des Ladens und nicht bei Ladefehler
 | `useSubscriptionList` (ausgehend); Vue Router `/list`
 
 | useSubscriptionList
-| Reaktive Liste von `Subscription`-Entitäten halten; delegiert das Laden an `ListSubscriptionService`
-| `ListSubscriptionService` (ausgehend)
+| Reaktive Liste von `Subscription`-Entitäten und die Anzahl (`subscriptionCount`, `null` solange unbekannt) halten; lädt Liste und Anzahl parallel; ein Fehler beim Zählen unterdrückt nur die Anzahl, nicht die Liste
+| `ListSubscriptionService`, `CountSubscriptionsService` (ausgehend)
 
 | ListSubscriptionService
 | Alle Abo-DTOs laden; Provider- und Kategorie-DTOs parallel per `findByIds` laden; DTOs zu Domänenentitäten hydratisieren; Fehler mit `cause` weiterwerfen
 | `SubscriptionRepository`, `CategoryRepository`, `ProviderRepository` (ausgehend)
 
+| CountSubscriptionsService
+| Anzahl der Abos des angemeldeten Nutzers über `SubscriptionRepository.count()` laden; Fehler mit `cause` weiterwerfen
+| `SubscriptionRepository` (ausgehend)
+
 | RestSubscriptionRepository
-| `GET /api/subscriptions/` und `POST /api/subscriptions/` aufrufen; DTO-Validierung mit `typia`
+| `GET /api/subscriptions/`, `GET /api/subscriptions/count/` und `POST /api/subscriptions/` aufrufen; DTO-Validierung mit `typia`
 | Backend REST-API (ausgehend)
 
 | RestCategoryRepository
@@ -269,7 +276,7 @@ NOTE: `main.ts` stellt standardmäßig die REST-Repositories bereit (`RestSubscr
 | Wird in `main.ts` im Dev-Mock-Modus über Vue `provide()` als `authRepository` bereitgestellt
 
 | SubscriptionViewSet
-| CRUD-Endpunkte für Abos; Anfragen auf den angemeldeten Nutzer filtern (`IsAuthenticated`)
+| CRUD-Endpunkte für Abos und Aktion `count` (`GET /api/subscriptions/count/`); Anfragen auf den angemeldeten Nutzer filtern (`IsAuthenticated`); `count` zählt über `filter_queryset(get_queryset())`, damit künftige Filter wie bei der Liste greifen
 | DRF DefaultRouter (eingehend); `SubscriptionSerializer` (ausgehend)
 
 | SubscriptionSerializer
@@ -521,6 +528,11 @@ WARNING: In `feature/79` wurden die Django-URLs auf `path('api/', include('abos.
 | Implementiert (`feature/70`)
 
 | GET
+| `/api/subscriptions/count/`
+| Anzahl der Abos des angemeldeten Nutzers als `{"count": n}`; ohne Abos `{"count": 0}`; 401 ohne gültiges Token; nimmt künftig dieselben Filterparameter wie `GET /api/subscriptions/`
+| Implementiert (#26)
+
+| GET
 | `/api/subscriptions/{id}/`
 | Einzelnes Abo abrufen
 | Implementiert via DRF DefaultRouter
@@ -661,7 +673,7 @@ Ist der Refresh-Token ungültig oder abgelaufen, antwortet das Backend mit `401`
 | Formularzustand und UI-Rendering sind getrennt; Composables sind unabhängig von konkreten Komponenten testbar
 
 | Service Layer
-| `AddSubscriptionService` (`src/feature/add/service/`) und `ListSubscriptionService` (`src/services/`) als eigenständige TypeScript-Klassen mit injizierten Repositories
+| `AddSubscriptionService` (`src/feature/add/service/`), `ListSubscriptionService` (`src/services/`) und `CountSubscriptionsService` (`src/feature/list/services/`) als eigenständige TypeScript-Klassen mit injizierten Repositories
 | Geschäftslogik liegt nicht im Composable: `AddSubscriptionService` koordiniert Duplikat-Prüfung und Reihenfolge der Operationen; `ListSubscriptionService` hydratisiert DTOs zu Domänenentitäten durch parallele Provider/Category-Auflösung
 
 | Factory Methods (create / rehydrate)

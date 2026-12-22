@@ -2,6 +2,7 @@ import typia from "typia";
 import type { RestProviderDTO } from "./dto/providerDto";
 import type { RestCategoryDTO } from "./dto/categoryDto";
 import type { RestSubscriptionDTO } from "./dto/subscriptionDto";
+import type { RestSubscriptionCountDTO } from "./dto/subscriptionCountDto";
 
 // Provider Dto Validation
 export const parseRestProviderDTOs = (input: unknown): RestProviderDTO[] =>
@@ -23,3 +24,6 @@ export const parseRestSubscriptionDTOs = (input: unknown): RestSubscriptionDTO[]
 
 export const parseRestSubscriptionDTO = (input: unknown): RestSubscriptionDTO =>
     typia.assert<RestSubscriptionDTO>(input)
+
+export const parseRestSubscriptionCountDTO = (input: unknown): RestSubscriptionCountDTO =>
+    typia.assert<RestSubscriptionCountDTO>(input)
