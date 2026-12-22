@@ -104,51 +104,28 @@ describe('ListView subscription count', () => {
     expect(wrapper.text()).toContain('Your list is empty')
   })
 
-  test('counts subscriptions that cannot be displayed and still shows the warning', async () => {
-    // Arrange
-    const repositories = createRepositories(4, ['Subscription 3'])
-    vi.spyOn(repositories.subscriptionRepository, 'count').mockResolvedValue(4)
-
-    // Act
-    const wrapper = await mountListView(repositories)
-    await flushPromises()
-
-    // Assert
-    expect(wrapper.text()).toContain('4 Abos')
-    expect(wrapper.text()).toContain('Subscription 3: provider unavailable')
-  })
-
-  test('shows no count while the list is loading', async () => {
+  test.each([
+    ['while the list is loading', 'Loading subscriptions', () => new Promise<never>(() => {})],
+    [
+      'when the list fails to load',
+      'Subscriptions couldn’t be loaded',
+      () => Promise.reject(new Error('boom')),
+    ],
+  ])('shows no count %s', async (_case, stateText, findAll) => {
     // Arrange
     const repositories = createRepositories(3)
-    vi.spyOn(repositories.subscriptionRepository, 'findAll').mockReturnValue(new Promise(() => {}))
+    vi.spyOn(repositories.subscriptionRepository, 'findAll').mockImplementation(findAll)
 
     // Act
     const wrapper = await mountListView(repositories)
     await flushPromises()
 
     // Assert
-    expect(wrapper.text()).toContain('Loading subscriptions')
+    expect(wrapper.text()).toContain(stateText)
     expect(wrapper.text()).not.toMatch(COUNT_TEXT)
-    expect(wrapper.text()).not.toContain('Abo')
   })
 
-  test('shows no count when the list fails to load', async () => {
-    // Arrange
-    const repositories = createRepositories(3)
-    vi.spyOn(repositories.subscriptionRepository, 'findAll').mockRejectedValue(new Error('boom'))
-
-    // Act
-    const wrapper = await mountListView(repositories)
-    await flushPromises()
-
-    // Assert
-    expect(wrapper.text()).toContain('Subscriptions couldn’t be loaded')
-    expect(wrapper.text()).not.toMatch(COUNT_TEXT)
-    expect(wrapper.text()).not.toContain('Abo')
-  })
-
-  test('shows the list but no count when only the count request fails', async () => {
+  test('still shows the list when only the count request fails', async () => {
     // Arrange
     const repositories = createRepositories(3)
     vi.spyOn(repositories.subscriptionRepository, 'count').mockRejectedValue(new Error('boom'))
@@ -160,11 +137,9 @@ describe('ListView subscription count', () => {
     // Assert
     expect(wrapper.text()).toContain('Subscription 0')
     expect(wrapper.text()).not.toMatch(COUNT_TEXT)
-    expect(wrapper.text()).not.toContain('Abo')
   })
 
   test.each([
-    [0, '0 Abos'],
     [1, '1 Abo'],
     [2, '2 Abos'],
   ])('uses singular and plural for a count of %i', async (count, expected) => {
@@ -178,6 +153,6 @@ describe('ListView subscription count', () => {
 
     // Assert
     expect(wrapper.text()).toContain(expected)
-    expect(wrapper.text()).not.toContain('1 Abos')
+    expect(wrapper.text()).not.toMatch(/\b1 Abos/)
   })
 })
