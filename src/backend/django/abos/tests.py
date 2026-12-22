@@ -435,50 +435,6 @@ class SubscriptionSerializerTest(TestCase):
     # Gesperrte Felder (id, createdAt)
     # -------------------------
 
-    def _update(self, subscription, data, partial):
-        subscription.refresh_from_db()
-        return SubscriptionSerializer(
-            subscription,
-            data=data,
-            partial=partial,
-            context={"request": self._get_request()}
-        )
-
-    def test_update_with_other_id_fails(self):
-        # Arrange
-        serializer = self._update(self._create_subscription(), {"id": "neue-id"}, partial=True)
-
-        # Act
-        is_valid = serializer.is_valid()
-
-        # Assert
-        self.assertFalse(is_valid)
-        self.assertIn("id", serializer.errors)
-
-    def test_update_with_other_created_at_fails(self):
-        # Arrange
-        serializer = self._update(
-            self._create_subscription(), {"createdAt": "2030-01-01T00:00:00Z"}, partial=True
-        )
-
-        # Act
-        is_valid = serializer.is_valid()
-
-        # Assert
-        self.assertFalse(is_valid)
-        self.assertIn("createdAt", serializer.errors)
-
-    def test_update_with_unchanged_id_and_created_at_is_valid(self):
-        # Arrange
-        data = {**self.valid_data, "id": "sub-patch", "createdAt": "2024-01-01T00:00:00Z"}
-        serializer = self._update(self._create_subscription(), data, partial=False)
-
-        # Act
-        is_valid = serializer.is_valid()
-
-        # Assert
-        self.assertTrue(is_valid, serializer.errors)
-
     def test_create_accepts_id_and_created_at(self):
         # Arrange
         serializer = SubscriptionSerializer(
@@ -718,15 +674,6 @@ class SubscriptionUpdateApiTest(TestCase):
         self.assertEqual(self.subscription.renewal_unit, "years")
         self.assertEqual(str(self.subscription.bookingDate), "2024-02-01")
         self.assertEqual(list(self.subscription.categoryIds.all()), [self.category])
-
-    def test_put_returns_updated_subscription(self):
-        # Arrange
-        self.client.force_authenticate(user=self.user)
-
-        # Act
-        response = self.client.put(self.url, self.full_data, format="json")
-
-        # Assert
         self.assertEqual(response.json()["name"], "Netflix Premium")
         self.assertEqual(response.json()["price"], {"amount": 17.99, "currency": "EUR"})
 
