@@ -1,7 +1,11 @@
 <script setup lang="ts">
+import {ref} from "vue";
 import type {DefaultAppBarProps} from "@/feature/types.d";
+import SideMenu from "@/feature/menu/components/SideMenu.vue";
 
 const props = defineProps<DefaultAppBarProps>()
+
+const isMenuOpen = ref(false)
 </script>
 
 <template>
@@ -14,10 +18,11 @@ const props = defineProps<DefaultAppBarProps>()
     <template v-if="$slots.extension" #extension>
       <slot name="extension" />
     </template>
-    <template #append>
-      <v-app-bar-nav-icon size="large" />
+    <template v-if="!props.hideMenu" #append>
+      <v-app-bar-nav-icon size="large" aria-label="Menü öffnen" @click="isMenuOpen = true" />
     </template>
   </v-app-bar>
+  <SideMenu v-if="!props.hideMenu" v-model="isMenuOpen" />
 </template>
 
 <style scoped>

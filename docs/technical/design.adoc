@@ -130,6 +130,11 @@ Container_Boundary(spa, "Vue.js SPA (Browser)") {
     Component(list_service, "ListSubscriptionService", "TypeScript Class", "Lädt Abo-DTOs; hydratiert Provider und Kategorien parallel; gibt Subscription-Entitäten zurück")
   }
 
+  Container_Boundary(feature_menu, "Feature: Seiten-Menü") {
+    Component(app_bar, "DefaultAppBar", "Vue Component / Vuetify", "Kopfzeile aller Seiten; öffnet über das 3-Striche-Icon das Seiten-Menü")
+    Component(side_menu, "SideMenu", "Vue Component / Vuetify", "Temporärer Drawer von rechts über der aktuellen Seite")
+  }
+
   Container_Boundary(infra, "Infrastruktur") {
     Component(sub_repo, "RestSubscriptionRepository", "TypeScript Class", "CRUD-Operationen für Abos via /api/subscriptions/")
     Component(cat_repo, "RestCategoryRepository", "TypeScript Class", "Kategorien laden und anlegen via /api/categories/")
@@ -160,6 +165,8 @@ Rel(auth_session_service, auth_repo, "login / register")
 Rel(auth_session_service, session_store, "setSession")
 Rel(session_guard, session_store, "liest isAuthenticated")
 Rel(sub_repo, session_store, "liest accessToken")
+
+Rel(app_bar, side_menu, "enthält")
 
 Rel(add_view, add_composable, "nutzt")
 Rel(add_view, category_picker, "enthält")
@@ -215,6 +222,14 @@ NOTE: `main.ts` stellt standardmäßig die REST-Repositories bereit (`RestSubscr
 | Router-Guard (`installSessionGuard`)
 | Routen mit `meta.requiresAuth` (`/list`, `/add`, `/overview` und weitere Abo-Routen) ohne Anmeldung auf `/login` umleiten; `/login`, `/register` und `/forgot-password` bleiben frei; `/` führt auf `/list`
 | `useSessionStore`; Vue Router (`meta.requiresAuth`, `meta.layout: 'auth'` blendet die Bottom-Navigation aus)
+
+| DefaultAppBar
+| Seitentitel und 3-Striche-Icon rechts oben rendern; Öffnungszustand des Seiten-Menüs halten; wird auch von `ListAppBar` und `AddAppBar` verwendet; auf Auth-Seiten (`meta.layout: 'auth'`) ohne Icon und Menü
+| Props `title`, `hideMenu`; `SideMenu` (über `v-model`)
+
+| SideMenu
+| Von rechts über der aktuellen Seite liegendes Menü mit den Einträgen Account, Settings, Export, Import und Privacy Dashboard; schließt über den Zurück-Pfeil oder einen Klick neben das Menü. Die Einträge haben noch kein Ziel, da die Seiten noch nicht existieren
+| `v-model` (Öffnungszustand); Vuetify `v-navigation-drawer`
 
 | AddSubscriptionView
 | Formular zur Abo-Erfassung rendern; Nutzereingaben an `useSubscriptionCreation` weitergeben; Ladezustand und Fehler anzeigen
