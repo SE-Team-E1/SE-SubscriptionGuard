@@ -973,7 +973,7 @@ class LimitComparisonTest(TestCase):
         period=AggregationPeriod.MONTHLY, categories=None,
     ):
         limit = Limit.objects.create(
-            id=limit_id,
+            client_id=limit_id,
             user=self.user,
             createdAt=self.created_at,
             unit=unit,
@@ -1190,8 +1190,7 @@ class LimitViewSetTest(TestCase):
                 "excludedByCurrencyCount": 1,
             },
         })
-        limit = Limit.objects.get(pk="limit-api-1")
-        self.assertEqual(limit.user, self.user)
+        limit = Limit.objects.get(user=self.user, client_id="limit-api-1")
         self.assertSequenceEqual(limit.categories.all(), [self.streaming])
 
     def test_creates_count_limit_with_no_category_filter(self):
@@ -1203,7 +1202,7 @@ class LimitViewSetTest(TestCase):
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertIsNone(response.json()["categoriesId"])
-        self.assertFalse(Limit.objects.get(pk="limit-api-1").categories.exists())
+        self.assertFalse(Limit.objects.get(user=self.user, client_id="limit-api-1").categories.exists())
         self.assertEqual(response.json()["usage"], {
             "used": 2,
             "excludedByCategoryCount": 0,
@@ -1220,17 +1219,42 @@ class LimitViewSetTest(TestCase):
                 self.assertIn("categoriesId", response.json())
         self.assertFalse(Limit.objects.exists())
 
-    def test_duplicate_id_leaves_existing_limit_unchanged(self):
+    def test_duplicate_client_id_for_same_user_leaves_existing_limit_unchanged(self):
         self.client.force_authenticate(user=self.user)
         self.assertEqual(self._post_limit().status_code, status.HTTP_201_CREATED)
-        self.client.force_authenticate(user=self.other_user)
 
         response = self._post_limit(quantity=80)
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        limit = Limit.objects.get(pk="limit-api-1")
-        self.assertEqual(limit.user, self.user)
+        self.assertIn("id", response.json())
+        limit = Limit.objects.get(user=self.user, client_id="limit-api-1")
         self.assertEqual(limit.quantity, Decimal("40.00"))
+
+    def test_shared_client_id_addresses_only_the_authenticated_users_limit(self):
+        client_id = "limit-api-1"
+        url = f"{self.URL}{client_id}/"
+        self.client.force_authenticate(user=self.other_user)
+        self.assertEqual(self._post_limit(quantity=80).status_code, status.HTTP_201_CREATED)
+
+        self.client.force_authenticate(user=self.user)
+        response = self._post_limit()
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.json()["id"], client_id)
+        self.assertEqual([limit["quantity"] for limit in self.client.get(self.URL).json()], [40])
+
+        response = self.client.patch(url, {"id": client_id, "quantity": 60}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json()["quantity"], 60)
+        self.assertEqual(
+            Limit.objects.get(user=self.user, client_id=client_id).quantity, Decimal("60.00"),
+        )
+        self.assertEqual(
+            Limit.objects.get(user=self.other_user, client_id=client_id).quantity, Decimal("80.00"),
+        )
+
+        self.assertEqual(self.client.delete(url).status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(Limit.objects.filter(user=self.user, client_id=client_id).exists())
+        self.assertTrue(Limit.objects.filter(user=self.other_user, client_id=client_id).exists())
 
     def test_list_requires_authentication(self):
         response = self.client.get(self.URL)
@@ -1288,7 +1312,7 @@ class LimitViewSetTest(TestCase):
 
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
         self.assertEqual(response.content, b"")
-        self.assertFalse(Limit.objects.filter(pk="limit-api-1").exists())
+        self.assertFalse(Limit.objects.filter(user=self.user, client_id="limit-api-1").exists())
         self.assertTrue(Category.objects.filter(pk=self.streaming.pk).exists())
         self.assertEqual(self.client.delete(url).status_code, status.HTTP_404_NOT_FOUND)
 
@@ -1302,7 +1326,7 @@ class LimitViewSetTest(TestCase):
 
         self.client.force_authenticate(user=self.user)
         self.assertEqual(self.client.delete(url).status_code, status.HTTP_404_NOT_FOUND)
-        self.assertTrue(Limit.objects.filter(pk="limit-api-1", user=self.other_user).exists())
+        self.assertTrue(Limit.objects.filter(user=self.other_user, client_id="limit-api-1").exists())
 
     def test_patch_recalculates_usage_and_preserves_omitted_fields(self):
         self._create_subscription("own-stream", self.user, "EUR", self.streaming)
@@ -1331,7 +1355,7 @@ class LimitViewSetTest(TestCase):
         self.assertEqual(response.json()["usage"], {
             "used": 240, "excludedByCategoryCount": 0, "excludedByCurrencyCount": 0,
         })
-        limit = Limit.objects.get(pk="limit-api-1")
+        limit = Limit.objects.get(user=self.user, client_id="limit-api-1")
         self.assertEqual(limit.quantity, Decimal("300.00"))
         self.assertEqual(limit.period, AggregationPeriod.YEARLY)
         self.assertFalse(limit.categories.exists())
@@ -1353,7 +1377,7 @@ class LimitViewSetTest(TestCase):
                 self.assertIn(field, response.json())
 
         limit = Limit.objects.get()
-        self.assertEqual(limit.pk, "limit-api-1")
+        self.assertEqual(limit.client_id, "limit-api-1")
         self.assertEqual(limit.createdAt, datetime.datetime.fromisoformat(self.CREATED_AT))
         self.assertEqual(limit.unit, "EUR")
         self.assertEqual(limit.quantity, Decimal("40.50"))
@@ -1371,4 +1395,7 @@ class LimitViewSetTest(TestCase):
         self.client.force_authenticate(user=self.user)
         response = self.client.patch(url, {"quantity": 60}, format="json")
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
-        self.assertEqual(Limit.objects.get(pk="limit-api-1").quantity, Decimal("40.00"))
+        self.assertEqual(
+            Limit.objects.get(user=self.other_user, client_id="limit-api-1").quantity,
+            Decimal("40.00"),
+        )

@@ -81,11 +81,13 @@ class LimitViewSet(
   serializer_class = LimitWithUsageSerializer
   permission_classes = [IsAuthenticated]
   http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+  lookup_field = "client_id"
+  lookup_url_kwarg = "id"
 
   def get_queryset(self):
     return (
       Limit.objects.filter(user_id=self.request.user.pk)
-      .order_by("createdAt", "pk")
+      .order_by("createdAt", "client_id")
       .prefetch_related("categories")
     )
 
