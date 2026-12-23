@@ -1,34 +1,21 @@
 from collections import defaultdict
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
 
+from django.db import transaction
 from drf_spectacular.utils import extend_schema, inline_serializer, OpenApiExample
-from rest_framework import viewsets, status, serializers
+from rest_framework import mixins, serializers, viewsets
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
-from .models import Subscription, Provider, Category
-from .serializers import SubscriptionSerializer, ProviderSerializer, CategorySerializer
-
-
-# Anzahl Abrechnungsperioden pro Jahr je Einheit von renewal_unit
-PERIODS_PER_YEAR = {
-  "days": Decimal(365),
-  "weeks": Decimal(52),
-  "months": Decimal(12),
-  "years": Decimal(1),
-}
-CENT = Decimal("0.01")
-
-
-def _yearly_cost(subscription):
-  # Altdaten ohne Abrechnungszyklus werden wie 1 Monat behandelt (Model-Default)
-  renewal_amount = subscription.renewal_amount or 1
-  renewal_unit = subscription.renewal_unit or "months"
-  return subscription.price.amount * PERIODS_PER_YEAR[renewal_unit] / renewal_amount
-
-
-def _format_amount(amount):
-  return format(amount.quantize(CENT, rounding=ROUND_HALF_UP), "f")
+from .models import AggregationPeriod, Category, Limit, Provider, Subscription
+from .serializers import (
+  CategorySerializer,
+  LimitSerializer,
+  LimitWithUsageSerializer,
+  ProviderSerializer,
+  SubscriptionSerializer,
+)
+from .services import format_amount, normalize_yearly_to_period, yearly_cost
 
 
 @extend_schema(
@@ -47,8 +34,8 @@ def _format_amount(amount):
           child=inline_serializer(
             name="TotalCostsPerCurrency",
             fields={
-              "monthly": serializers.CharField(),
-              "yearly": serializers.CharField(),
+              AggregationPeriod.MONTHLY.value: serializers.CharField(),
+              AggregationPeriod.YEARLY.value: serializers.CharField(),
             },
           ),
         ),
@@ -58,7 +45,10 @@ def _format_amount(amount):
   examples=[
     OpenApiExample(
       "Totals per currency",
-      value={"totals": {"EUR": {"monthly": "20.00", "yearly": "240.00"}}},
+      value={"totals": {"EUR": {
+        AggregationPeriod.MONTHLY.value: "20.00",
+        AggregationPeriod.YEARLY.value: "240.00",
+      }}},
       response_only=True,
     ),
   ],
@@ -68,17 +58,56 @@ def _format_amount(amount):
 def total_costs_view(request):
   yearly_totals = defaultdict(Decimal)
   for subscription in Subscription.objects.filter(user=request.user):
-    yearly_totals[str(subscription.price_currency)] += _yearly_cost(subscription)
+    yearly_totals[str(subscription.price_currency)] += yearly_cost(subscription)
 
   return Response({
     "totals": {
       currency: {
-        "monthly": _format_amount(yearly / 12),
-        "yearly": _format_amount(yearly),
+        AggregationPeriod.MONTHLY.value: format_amount(normalize_yearly_to_period(yearly, AggregationPeriod.MONTHLY)),
+        AggregationPeriod.YEARLY.value: format_amount(normalize_yearly_to_period(yearly, AggregationPeriod.YEARLY)),
       }
       for currency, yearly in yearly_totals.items()
     }
   })
+
+
+class LimitViewSet(
+  mixins.CreateModelMixin,
+  mixins.ListModelMixin,
+  mixins.UpdateModelMixin,
+  mixins.DestroyModelMixin,
+  viewsets.GenericViewSet,
+):
+  serializer_class = LimitWithUsageSerializer
+  permission_classes = [IsAuthenticated]
+  http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+  lookup_field = "client_id"
+  lookup_url_kwarg = "id"
+
+  def get_queryset(self):
+    return (
+      Limit.objects.filter(user_id=self.request.user.pk)
+      .order_by("createdAt", "client_id")
+      .prefetch_related("categories")
+    )
+
+  def get_serializer_context(self):
+    context = super().get_serializer_context()
+    if self.action == "list":
+      context["subscriptions"] = Subscription.objects.filter(
+        user_id=self.request.user.pk,
+      ).prefetch_related("categoryIds")
+    return context
+
+  @extend_schema(request=LimitSerializer, responses={201: LimitWithUsageSerializer})
+  @transaction.atomic
+  def create(self, request, *args, **kwargs):
+    return super().create(request, *args, **kwargs)
+
+  @extend_schema(request=LimitSerializer, responses={200: LimitWithUsageSerializer})
+  @transaction.atomic
+  def partial_update(self, request, *args, **kwargs):
+    return super().partial_update(request, *args, **kwargs)
 
 
 class SubscriptionViewSet(viewsets.ModelViewSet):
@@ -99,3 +128,8 @@ class CategoryViewSet(viewsets.ModelViewSet):
   queryset = Category.objects.all()
   serializer_class = CategorySerializer
   permission_classes = [IsAuthenticated]
+
+  def get_permissions(self):
+    if self.action in {"update", "partial_update", "destroy"}:
+      return [IsAdminUser()]
+    return super().get_permissions()
