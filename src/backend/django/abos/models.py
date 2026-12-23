@@ -80,7 +80,7 @@ class Limit(models.Model):
   UNIT_COUNT = LIMIT_UNIT_COUNT
   UNIT_CHOICES = LIMIT_UNIT_CHOICES
 
-  id = models.CharField(primary_key=True)
+  client_id = models.CharField()
   user = models.ForeignKey(
     settings.AUTH_USER_MODEL,
     on_delete=models.CASCADE,
@@ -98,6 +98,7 @@ class Limit(models.Model):
 
   class Meta:
     constraints = [
+      models.UniqueConstraint(fields=["user", "client_id"], name="limit_user_client_id_unique"),
       models.CheckConstraint(
         condition=models.Q(quantity__gt=0),
         name="limit_quantity_gt_zero",
@@ -116,4 +117,4 @@ class Limit(models.Model):
         })
 
   def __str__(self):
-    return f"{self.id} ({self.quantity} {self.unit}/{self.period})"
+    return f"{self.client_id} ({self.quantity} {self.unit}/{self.period})"

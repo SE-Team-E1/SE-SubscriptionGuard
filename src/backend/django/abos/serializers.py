@@ -116,6 +116,7 @@ class LimitCategoriesField(serializers.ManyRelatedField):
 
 
 class LimitSerializer(serializers.ModelSerializer):
+  id = serializers.CharField(source="client_id")
   createdAt = serializers.DateTimeField()
   unit = serializers.ChoiceField(choices=Limit.UNIT_CHOICES)
   quantity = serializers.DecimalField(
@@ -144,8 +145,11 @@ class LimitSerializer(serializers.ModelSerializer):
     ]
 
   def validate_id(self, value):
-    if self.instance is not None and value != self.instance.pk:
-      raise serializers.ValidationError("The limit ID cannot be changed.")
+    if self.instance is not None:
+      if value != self.instance.client_id:
+        raise serializers.ValidationError("The limit ID cannot be changed.")
+    elif Limit.objects.filter(user=self.context["request"].user, client_id=value).exists():
+      raise serializers.ValidationError("A limit with this ID already exists for this user.")
     return value
 
   def validate_createdAt(self, value):
