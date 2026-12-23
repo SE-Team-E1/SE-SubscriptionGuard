@@ -655,7 +655,7 @@ class LimitModelTest(TestCase):
         period=AggregationPeriod.MONTHLY, categories=None,
     ):
         limit = Limit.objects.create(
-            id=limit_id,
+            client_id=limit_id,
             user=self.user,
             createdAt=self.created_at,
             unit=unit,
@@ -674,9 +674,14 @@ class LimitModelTest(TestCase):
         with self.assertRaises(IntegrityError):
             self._create_limit("limit-neg", quantity=Decimal("-5.00"))
 
+    def test_duplicate_client_id_for_same_user_violates_db_constraint(self):
+        self._create_limit("repeated")
+        with self.assertRaises(IntegrityError):
+            self._create_limit("repeated")
+
     def test_count_unit_with_decimal_quantity_fails_full_clean(self):
         limit = Limit(
-            id="limit-frac-count",
+            client_id="limit-frac-count",
             user=self.user,
             createdAt=self.created_at,
             unit=Limit.UNIT_COUNT,
@@ -689,7 +694,7 @@ class LimitModelTest(TestCase):
 
     def test_count_unit_with_whole_quantity_passes_full_clean(self):
         limit = Limit(
-            id="limit-whole-count",
+            client_id="limit-whole-count",
             user=self.user,
             createdAt=self.created_at,
             unit=Limit.UNIT_COUNT,
@@ -822,8 +827,33 @@ class LimitSerializerTest(TestCase):
         limit = serializer.save()
 
         self.assertEqual(limit.user, self.user)
+        self.assertEqual(limit.client_id, self.valid_data["id"])
+        self.assertEqual(serializer.data["id"], self.valid_data["id"])
         self.assertEqual(list(limit.categories.values_list("id", flat=True)), ["ser-cat-1"])
         self.assertEqual(serializer.data["categoriesId"], ["ser-cat-1"])
+
+    def test_same_client_id_is_allowed_for_different_users(self):
+        request = self._get_request()
+        serializer = LimitSerializer(data=self.valid_data, context={"request": request})
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        first = serializer.save()
+
+        duplicate = LimitSerializer(data=self.valid_data, context={"request": request})
+        self.assertFalse(duplicate.is_valid())
+        self.assertIn("id", duplicate.errors)
+
+        request.user = User.objects.create_user(username="other-limit-owner")
+        serializer = LimitSerializer(
+            data={**self.valid_data, "categoriesId": None}, context={"request": request},
+        )
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        second = serializer.save()
+        self.assertNotEqual(first.pk, second.pk)
+        self.assertEqual(first.client_id, second.client_id)
+
+        self.cat_streaming.delete()
+        self.assertFalse(Limit.objects.filter(pk=first.pk).exists())
+        self.assertTrue(Limit.objects.filter(pk=second.pk).exists())
 
     def test_create_with_null_categories_serializes_as_null_and_count_as_int(self):
         data = {**self.valid_data, "id": "limit-count", "unit": "COUNT", "quantity": 5, "categoriesId": None}
