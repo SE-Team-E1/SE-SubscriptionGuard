@@ -107,6 +107,7 @@ class SubscriptionSerializer(serializers.ModelSerializer):
 
 
 class LimitSerializer(serializers.ModelSerializer):
+  id = serializers.CharField(source="client_id")
   createdAt = serializers.DateTimeField()
   unit = serializers.ChoiceField(choices=Limit.UNIT_CHOICES)
   quantity = serializers.DecimalField(
@@ -133,6 +134,14 @@ class LimitSerializer(serializers.ModelSerializer):
       "period",
       "categoriesId",
     ]
+
+  def validate_id(self, value):
+    if self.instance is not None:
+      if value != self.instance.client_id:
+        raise serializers.ValidationError("The limit ID cannot be changed.")
+    elif Limit.objects.filter(user=self.context["request"].user, client_id=value).exists():
+      raise serializers.ValidationError("A limit with this ID already exists for this user.")
+    return value
 
   """
   Validates the categoriesId field so its either null or contains at least one category ID in the list.
