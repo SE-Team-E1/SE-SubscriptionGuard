@@ -1399,3 +1399,69 @@ class LimitViewSetTest(TestCase):
             Limit.objects.get(user=self.other_user, client_id="limit-api-1").quantity,
             Decimal("40.00"),
         )
+
+
+class CategoryViewSetTest(TestCase):
+    client_class = APIClient
+    URL = "/api/categories/"
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user(username="category-user")
+        cls.staff = User.objects.create_user(username="category-staff", is_staff=True)
+        cls.category = Category.objects.create(id="streaming", name="Streaming", icon="video")
+        cls.limit = Limit.objects.create(
+            user=cls.staff,
+            client_id="filtered-limit",
+            createdAt=datetime.datetime(2026, 12, 21, tzinfo=datetime.timezone.utc),
+            unit="EUR",
+            quantity=Decimal("40.00"),
+            period=AggregationPeriod.MONTHLY,
+        )
+        cls.limit.categories.add(cls.category)
+
+    @property
+    def detail_url(self):
+        return f"{self.URL}{self.category.pk}/"
+
+    def test_requires_authentication(self):
+        self.assertEqual(self.client.get(self.URL).status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(self.client.delete(self.detail_url).status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_regular_user_can_read_and_create_categories(self):
+        self.client.force_authenticate(user=self.user)
+        self.assertEqual(self.client.get(self.URL).status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.get(self.detail_url).json()["id"], self.category.pk)
+
+        payload = {"id": "music", "name": "Music", "icon": "music"}
+        response = self.client.post(self.URL, payload, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.json(), payload)
+
+    def test_regular_user_cannot_modify_or_delete_shared_categories(self):
+        self.client.force_authenticate(user=self.user)
+        payload = {"id": self.category.pk, "name": "Changed", "icon": "video"}
+        for method in (self.client.put, self.client.patch, self.client.delete):
+            with self.subTest(method=method.__name__):
+                response = method(self.detail_url, payload, format="json")
+                self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+        self.category.refresh_from_db()
+        self.assertEqual(self.category.name, "Streaming")
+        self.assertTrue(self.limit.categories.filter(pk=self.category.pk).exists())
+
+    def test_staff_can_modify_and_delete_shared_categories(self):
+        self.client.force_authenticate(user=self.staff)
+        response = self.client.patch(self.detail_url, {"name": "Video"}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json()["name"], "Video")
+
+        payload = {"id": self.category.pk, "name": "Movies", "icon": "film"}
+        response = self.client.put(self.detail_url, payload, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json(), payload)
+
+        self.assertEqual(self.client.delete(self.detail_url).status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(Category.objects.filter(pk=self.category.pk).exists())
+        self.assertFalse(Limit.objects.filter(pk=self.limit.pk).exists())

@@ -5,7 +5,7 @@ from django.db import transaction
 from drf_spectacular.utils import extend_schema, inline_serializer, OpenApiExample
 from rest_framework import mixins, serializers, viewsets
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 from .models import AggregationPeriod, Category, Limit, Provider, Subscription
 from .serializers import (
@@ -128,3 +128,8 @@ class CategoryViewSet(viewsets.ModelViewSet):
   queryset = Category.objects.all()
   serializer_class = CategorySerializer
   permission_classes = [IsAuthenticated]
+
+  def get_permissions(self):
+    if self.action in {"update", "partial_update", "destroy"}:
+      return [IsAdminUser()]
+    return super().get_permissions()
