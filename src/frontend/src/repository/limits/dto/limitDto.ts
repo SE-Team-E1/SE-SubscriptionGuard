@@ -1,7 +1,8 @@
-import type { Currency, TotalCostPeriodUnit } from "@/domain/domain";
+import type { TotalCostPeriodUnit } from "@/domain/domain";
+import type { LimitUnit } from "@/domain/limitModel";
 import type { tags } from "typia";
 
-export type LimitUnit = "COUNT" | `${Currency}`;
+export type { LimitUnit } from "@/domain/limitModel";
 
 interface LimitSettingsDTO {
   unit: LimitUnit;
