@@ -1,4 +1,5 @@
 import type { Currency, TotalCostPeriodUnit } from "./domain";
+import type { Category } from "./subscriptionModel";
 
 export type LimitUnit = "COUNT" | `${Currency}`;
 
@@ -6,7 +7,7 @@ export interface LimitSettings {
   unit: LimitUnit;
   quantity: number;
   period: `${TotalCostPeriodUnit}`;
-  categoryIds: readonly string[] | null;
+  categories: readonly Category[] | null;
 }
 
 export type LimitChanges = Partial<LimitSettings>;
@@ -23,9 +24,11 @@ export interface Limit extends LimitSettings {
   usage: LimitUsage;
 }
 
+export type LimitSummary = Omit<Limit, "categories">;
+
 const MAX_QUANTITY = 99_999_999.99;
 
-export function validateLimitSettings({ unit, quantity, categoryIds }: LimitChanges): void {
+export function validateLimitSettings({ unit, quantity, categories }: LimitChanges): void {
   if (quantity !== undefined) {
     if (!Number.isFinite(quantity) || quantity <= 0 || quantity > MAX_QUANTITY) {
       throw new Error("Limit quantity must be greater than zero and at most 99,999,999.99.");
@@ -37,7 +40,7 @@ export function validateLimitSettings({ unit, quantity, categoryIds }: LimitChan
       throw new Error("Limit quantity cannot have more than two decimal places.");
     }
   }
-  if (categoryIds?.length === 0) {
+  if (categories?.length === 0) {
     throw new Error("Select at least one category or choose all categories.");
   }
 }

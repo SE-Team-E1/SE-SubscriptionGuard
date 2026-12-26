@@ -1,7 +1,7 @@
-import type { Limit, LimitChanges, LimitSettings } from "@/domain/limitModel";
+import type { LimitChanges, LimitSettings, LimitSummary } from "@/domain/limitModel";
 import type { CreateLimitDTO, RestLimitDTO, UpdateLimitDTO } from "../dto/limitDto";
 
-export function mapLimitDTOtoDomain(dto: RestLimitDTO): Limit {
+export function mapLimitDTOtoSummary(dto: RestLimitDTO): LimitSummary {
   const createdAt = new Date(dto.createdAt);
   if (!Number.isFinite(createdAt.getTime())) {
     throw new Error("Invalid limit creation timestamp.");
@@ -12,13 +12,12 @@ export function mapLimitDTOtoDomain(dto: RestLimitDTO): Limit {
     unit: dto.unit,
     quantity: dto.quantity,
     period: dto.period,
-    categoryIds: dto.categoriesId === null ? null : [...dto.categoriesId],
     usage: { ...dto.usage },
   };
 }
 
 export function mapNewLimitToDTO(
-  { unit, quantity, period, categoryIds }: LimitSettings,
+  { unit, quantity, period, categories }: LimitSettings,
   id: string,
   createdAt: Date,
 ): CreateLimitDTO {
@@ -28,17 +27,17 @@ export function mapNewLimitToDTO(
     unit,
     quantity,
     period,
-    categoriesId: categoryIds === null ? null : [...categoryIds],
+    categoriesId: categories?.map(({ id }) => id.value) ?? null,
   };
 }
 
-export function mapLimitChangesToDTO({ unit, quantity, period, categoryIds }: LimitChanges): UpdateLimitDTO {
+export function mapLimitChangesToDTO({ unit, quantity, period, categories }: LimitChanges): UpdateLimitDTO {
   return {
     ...(unit !== undefined && { unit }),
     ...(quantity !== undefined && { quantity }),
     ...(period !== undefined && { period }),
-    ...(categoryIds !== undefined && {
-      categoriesId: categoryIds === null ? null : [...categoryIds],
+    ...(categories !== undefined && {
+      categoriesId: categories?.map(({ id }) => id.value) ?? null,
     }),
   };
 }
