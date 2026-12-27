@@ -233,7 +233,7 @@ describe("Abo-Limits on the overview", () => {
     await vi.advanceTimersByTimeAsync(4000);
     await flushPromises();
     expect(deleteLimit).toHaveBeenCalledWith("keep");
-    expect(wrapper.get(".limit-row").exists()).toBe(true);
+    expect(wrapper.find(".limit-row").exists()).toBe(true);
     const notice = wrapper.get(".limit-notice");
     expect(notice.attributes("role")).toBe("alert");
     expect(notice.text()).toBe("Limit konnte nicht gelöscht werden.");
@@ -241,6 +241,6 @@ describe("Abo-Limits on the overview", () => {
 
     await vi.advanceTimersByTimeAsync(4000);
     expect(wrapper.find(".limit-notice").exists()).toBe(false);
-    expect(wrapper.get(".limit-row").exists()).toBe(true);
+    expect(wrapper.find(".limit-row").exists()).toBe(true);
   });
 });
