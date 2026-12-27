@@ -206,6 +206,13 @@ existieren, wie sie konfiguriert werden, und wie sie zusammenarbeiten.
 | —
 |===
 
+Das Frontend-Image leitet `/api/` an `http://backend:8000` weiter.
+Es benötigt daher einen im gemeinsamen Docker-Netzwerk auflösbaren Host namens
+`backend`. Die bereitgestellte Compose-Konfiguration stellt diese Verbindung her
+und startet das Frontend nach erfolgreichem Backend-Healthcheck. Ohne einen
+auflösbaren Backend-Host startet Nginx nicht; das Frontend-Image ist für den Betrieb
+mit dieser Netzwerkkonfiguration vorgesehen.
+
 === Umgebungsvariablen
 
 Compose setzt die benötigten lokalen Einstellungen über Umgebungsvariablen.
