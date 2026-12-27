@@ -85,7 +85,10 @@ describe("Abo-Limits on the overview", () => {
     expect(over!.text()).toContain("Überschritten");
 
     await withinTitle.trigger("click");
-    expect(within!.get(".v-expansion-panel-text").text()).toMatch(/Monatlich\s*·\s*73 \/ 100/);
+    expect(within!.get(".v-expansion-panel-text").text()).toMatch(/73 \/ 100/);
+    expect(within!.get(".v-expansion-panel-text").text()).not.toContain("Monatlich");
+    await over!.get(".v-expansion-panel-title").trigger("click");
+    expect(over!.get(".v-expansion-panel-text").text()).toMatch(/Jährlich\s*·\s*/);
   });
 
   test("shows only three overlapping category icons, then all categories in the details", async () => {

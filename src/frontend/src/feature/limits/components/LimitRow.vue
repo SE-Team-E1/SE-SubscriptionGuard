@@ -46,7 +46,7 @@ const categories = computed(() => {
     </v-expansion-panel-title>
     <v-expansion-panel-text>
       <p class="mb-2">
-        {{ formatLimitPeriod(limit.period) }} ·
+        <template v-if="limit.unit !== 'COUNT'">{{ formatLimitPeriod(limit.period) }} · </template>
         {{ formatQuantity(limit.usage.used, limit.unit) }} / {{ formatQuantity(limit.quantity, limit.unit) }}
       </p>
       <div v-if="categories === null">Alle Kategorien</div>
