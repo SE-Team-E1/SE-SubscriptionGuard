@@ -99,4 +99,8 @@ export class LimitService {
   deleteLimit(id: string): Promise<void> {
     return this.repository.remove(id);
   }
+
+  async listCategories(): Promise<Category[]> {
+    return (await this.categoryRepository.findAll()).map(mapCategoryDTOtoEntity);
+  }
 }
