@@ -322,9 +322,11 @@ Die Pipeline-Konfiguration befindet sich in:
 
 
 `ci.yml` enthält vier unabhängige Jobs: Frontend-Lint, Frontend-Build und Tests,
-Django-Prüfungen und Tests, Docker-Builds. Ältere Läufe desselben PRs oder Branches
-werden abgebrochen. Bei Fehlern werden vorhandene Cypress-Screenshots und Videos
-für sieben Tage gespeichert. VM-Zugang und VM-Secrets werden in dieser CI nicht verwendet.
+Django-Prüfungen und Tests, Docker-Builds. Neuere PR-Läufe brechen ältere Läufe
+desselben PRs ab. Pushes auf `main` und manuelle Ausführungen erhalten jeweils eine
+eigene Concurrency-Gruppe und können parallel laufen. Bei Fehlern werden vorhandene
+Cypress-Screenshots und Videos für sieben Tage gespeichert. VM-Zugang und VM-Secrets
+werden in dieser CI nicht verwendet.
 
 == Deployment-Ablauf
 
