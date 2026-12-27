@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LimitAccordion from "@/feature/limits/components/LimitAccordion.vue";
 import TotalCostAccordion from "@/feature/totalCosts/components/TotalCostAccordion.vue";
 </script>
 
@@ -6,6 +7,7 @@ import TotalCostAccordion from "@/feature/totalCosts/components/TotalCostAccordi
   <section class="overview-page" aria-label="Analyse-Übersicht">
     <v-expansion-panels multiple class="analysis-accordions">
       <TotalCostAccordion />
+      <LimitAccordion />
     </v-expansion-panels>
   </section>
 </template>

@@ -38,6 +38,9 @@ import {
   RestSubscriptionRepository,
 } from "@/repository/subscriptions/restRepositories.ts";
 import { RestTotalCostRepository } from "@/repository/totalCosts/restRepositories.ts";
+import { RestLimitRepository } from "@/repository/limits/restRepositories.ts";
+import { LimitService } from "@/feature/limits/services/limitService.ts";
+import type { LimitReader } from "@/feature/limits/composables/useLimits.ts";
 import {Category, Provider, Subscription} from "@/domain/subscriptionModel.ts";
 import {Currency, RenewalPeriodUnitEnum} from "@/domain/domain.ts";
 import {mapSubscriptionEntityToDTO} from "@/repository/subscriptions/mapper/subscriptionMapper";
@@ -105,30 +108,34 @@ function mapTestEntitiesToDTO(subscriptions: Subscription[]): {subscription: Res
 const useMockRepositories = import.meta.env.DEV && import.meta.env.VITE_USE_MOCK_REPOSITORIES === 'true';
 
 const authRepository: AuthRepository = useMockRepositories ? new MockedAuthRepository() : new RestAuthRepository();
+let categoryRepository: CategoryRepository;
 
 if (useMockRepositories) {
   const entities = createTestEntities(3);
   const dtos = mapTestEntitiesToDTO(entities);
 
   const subRepo = new MockedSubscriptionRepository(dtos.map(dto => dto.subscription));
-  const catRepo = new MockedCategoryRepository(dtos.map(dto => dto.categories).flat());
+  categoryRepository = new MockedCategoryRepository(dtos.map(dto => dto.categories).flat());
   const provRepo = new MockedProviderRepository(dtos.map(dto => dto.provider));
   const totalCostRepo = new MockedTotalCostRepository(subRepo);
 
   app.provide<SubscriptionRepository, string>("subscriptionRepository", subRepo);
-  app.provide<CategoryRepository, string>("categoryRepository", catRepo);
   app.provide<ProviderRepository, string>("providerRepository", provRepo);
   app.provide<TotalCostRepository, string>("totalCostRepository", totalCostRepo);
   app.provide<AuthRepository, string>("authRepository", authRepository);
 } else {
   app.provide<SubscriptionRepository, string>("subscriptionRepository", new RestSubscriptionRepository(getAccessToken));
-  app.provide<CategoryRepository, string>("categoryRepository", new RestCategoryRepository(getAccessToken));
+  categoryRepository = new RestCategoryRepository(getAccessToken);
   app.provide<ProviderRepository, string>("providerRepository", new RestProviderRepository(getAccessToken));
   app.provide<TotalCostRepository, string>("totalCostRepository", new RestTotalCostRepository(getAccessToken));
   app.provide<AuthRepository, string>("authRepository", authRepository);
 }
 
+app.provide<CategoryRepository, string>("categoryRepository", categoryRepository);
 app.provide<AuthSessionService, string>("authSessionService", new AuthSessionService(authRepository, session));
+app.provide<LimitReader, string>("limitService", useMockRepositories
+  ? { listLimits: async () => [], retryLimitCategories: async (limits) => limits }
+  : new LimitService(new RestLimitRepository(getAccessToken), categoryRepository));
 
 installSessionGuard(router, session)
 
