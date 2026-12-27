@@ -267,13 +267,13 @@ describe("Abo-Limits on the overview", () => {
     expect(form.text()).toContain("Alle und alle zukünftigen");
     expect(form.text()).toContain("Kategorie wählen");
     expect(form.text()).not.toContain("Zeitraum");
-    expect(wrapper.get('button[aria-label="Limit hinzufügen abbrechen"]').exists()).toBe(true);
+    expect(wrapper.find('button[aria-label="Limit hinzufügen abbrechen"]').exists()).toBe(true);
 
-    await form.get('input[type="text"]').setValue("12");
+    await form.get('input[inputmode="decimal"]').setValue("12");
     await wrapper.get(".v-expansion-panel-title").trigger("click");
     expect(wrapper.get(".v-expansion-panel-title").attributes("aria-expanded")).toBe("false");
     await wrapper.get(".v-expansion-panel-title").trigger("click");
-    expect(wrapper.get('.limit-add-form input[type="text"]').element).toHaveProperty("value", "12");
+    expect(wrapper.get('.limit-add-form input[inputmode="decimal"]').element).toHaveProperty("value", "12");
   });
 
   test("creates a count limit for all categories and closes the form", async () => {
@@ -284,8 +284,8 @@ describe("Abo-Limits on the overview", () => {
     await wrapper.get('button[aria-label="Limit hinzufügen"]').trigger("click");
     await flushPromises();
 
-    await wrapper.get('.limit-add-form input[type="text"]').setValue("5");
-    await wrapper.get('button[aria-label="Limit speichern"]').trigger("click");
+    await wrapper.get('.limit-add-form input[inputmode="decimal"]').setValue("5");
+    await wrapper.get(".limit-add-form").trigger("submit");
     await flushPromises();
 
     expect(createLimit).toHaveBeenCalledWith({
@@ -306,21 +306,21 @@ describe("Abo-Limits on the overview", () => {
     await wrapper.get('button[aria-label="Limit hinzufügen"]').trigger("click");
     await flushPromises();
 
-    await wrapper.get('.limit-add-form input[type="text"]').setValue("-2");
+    await wrapper.get('.limit-add-form input[inputmode="decimal"]').setValue("-2");
     await flushPromises();
     expect(createLimit).not.toHaveBeenCalled();
     expect(wrapper.get('[role="alert"]').text()).toContain("Die Menge darf nicht negativ sein.");
-    expect(wrapper.get(".limit-add-form .v-input--error").exists()).toBe(true);
+    expect(wrapper.find(".limit-add-form .v-input--error").exists()).toBe(true);
 
-    await wrapper.get('.limit-add-form input[type="text"]').setValue("2,5");
+    await wrapper.get('.limit-add-form input[inputmode="decimal"]').setValue("2,5");
     await flushPromises();
     expect(wrapper.get('[role="alert"]').text()).toContain("Anzahl-Limits brauchen eine ganze Zahl.");
 
     const allCategories = wrapper.get(".limit-add-form .v-switch input");
     await allCategories.setValue(false);
-    await wrapper.get('.limit-add-form input[type="text"]').setValue("3");
+    await wrapper.get('.limit-add-form input[inputmode="decimal"]').setValue("3");
     await flushPromises();
     expect(wrapper.get('[role="alert"]').text()).toContain("Bitte mindestens eine Kategorie wählen oder alle Kategorien aktivieren.");
-    expect(wrapper.get(".limit-add-form__categories--error").exists()).toBe(true);
+    expect(wrapper.find(".limit-add-form__categories--error").exists()).toBe(true);
   });
 });
