@@ -6,7 +6,7 @@ import * as components from "vuetify/components";
 import * as directives from "vuetify/directives";
 import { mdi } from "vuetify/iconsets/mdi-svg";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
-import type { Limit, LimitSummary } from "@/domain/limitModel";
+import type { Limit, LimitSettings, LimitSummary } from "@/domain/limitModel";
 import type { LimitReadResult } from "../services/limitService";
 import { Category, EntityId } from "@/domain/subscriptionModel";
 import OverviewView from "@/feature/overview/view/OverviewView.vue";
@@ -31,13 +31,19 @@ function mountOverview(
   retryLimitCategories: (limits: LimitReadResult[]) => Promise<LimitReadResult[]> = vi.fn(async (limits) => limits),
   router?: ReturnType<typeof createRouter>,
   deleteLimit: (id: string) => Promise<void> = vi.fn(async () => {}),
+  createLimit: (settings: LimitSettings) => Promise<LimitReadResult> = vi.fn(async (settings) => makeLimit("created", 0, settings)),
+  listCategories: () => Promise<Category[]> = vi.fn(async () => []),
 ) {
   const vuetify = createVuetify({ components, directives, icons: { defaultSet: "mdi", sets: { mdi } } });
   return mount(router ? RouterView : OverviewView, {
     global: {
       plugins: router ? [vuetify, router] : [vuetify],
       stubs: { TotalCostAccordion: true },
-      provide: { limitService: listLimits ? { listLimits, retryLimitCategories, deleteLimit } : null },
+      provide: {
+        limitService: listLimits
+          ? { listLimits, retryLimitCategories, deleteLimit, createLimit, listCategories }
+          : null,
+      },
     },
   });
 }
@@ -94,7 +100,8 @@ describe("Abo-Limits on the overview", () => {
     expect(wrapper.text()).toContain("0 Limits erreicht");
 
     await wrapper.get(".v-expansion-panel-title").trigger("click");
-    const addButton = wrapper.get('button[disabled][aria-label="Limit hinzufügen"]');
+    const addButton = wrapper.get('button[aria-label="Limit hinzufügen"]');
+    expect(addButton.attributes("disabled")).toBeUndefined();
     expect(addButton.get("svg path").attributes("d")).toBe(mdiPlus);
     const [filtered, all] = wrapper.findAll(".limit-row");
     expect(filtered!.findAll(".limit-row__bubble")).toHaveLength(4);
@@ -242,5 +249,75 @@ describe("Abo-Limits on the overview", () => {
     await vi.advanceTimersByTimeAsync(4000);
     expect(wrapper.find(".limit-notice").exists()).toBe(false);
     expect(wrapper.find(".limit-row").exists()).toBe(true);
+  });
+
+  test("opens an inline add form, hides period for count limits and keeps the draft after collapsing", async () => {
+    const wrapper = mountOverview(async () => [makeLimit("existing", 10)]);
+    await flushPromises();
+    await wrapper.get(".v-expansion-panel-title").trigger("click");
+    await wrapper.get('button[aria-label="Limit hinzufügen"]').trigger("click");
+    await flushPromises();
+
+    const form = wrapper.get(".limit-add-form");
+    expect(form.text()).toContain("Einheit");
+    expect(form.text()).toContain("Menge");
+    expect(form.text()).toContain("Alle und alle zukünftigen");
+    expect(form.text()).toContain("Kategorie wählen");
+    expect(form.text()).not.toContain("Zeitraum");
+    expect(wrapper.get('button[aria-label="Limit hinzufügen abbrechen"]').exists()).toBe(true);
+
+    await form.get('input[type="text"]').setValue("12");
+    await wrapper.get(".v-expansion-panel-title").trigger("click");
+    expect(wrapper.get(".v-expansion-panel-title").attributes("aria-expanded")).toBe("false");
+    await wrapper.get(".v-expansion-panel-title").trigger("click");
+    expect(wrapper.get('.limit-add-form input[type="text"]').element).toHaveProperty("value", "12");
+  });
+
+  test("creates a count limit for all categories and closes the form", async () => {
+    const createLimit = vi.fn(async (settings: LimitSettings) => makeLimit("created", 0, settings));
+    const wrapper = mountOverview(async () => [], undefined, undefined, undefined, createLimit);
+    await flushPromises();
+    await wrapper.get(".v-expansion-panel-title").trigger("click");
+    await wrapper.get('button[aria-label="Limit hinzufügen"]').trigger("click");
+    await flushPromises();
+
+    await wrapper.get('.limit-add-form input[type="text"]').setValue("5");
+    await wrapper.get('button[aria-label="Limit speichern"]').trigger("click");
+    await flushPromises();
+
+    expect(createLimit).toHaveBeenCalledWith({
+      unit: "COUNT",
+      quantity: 5,
+      period: "monthly",
+      categories: null,
+    });
+    expect(wrapper.find(".limit-add-form").exists()).toBe(false);
+    expect(wrapper.get(".limit-row").text()).toContain("Anzahl");
+  });
+
+  test("shows precise validation errors and highlights the invalid fields", async () => {
+    const createLimit = vi.fn(async (settings: LimitSettings) => makeLimit("created", 0, settings));
+    const wrapper = mountOverview(async () => [], undefined, undefined, undefined, createLimit);
+    await flushPromises();
+    await wrapper.get(".v-expansion-panel-title").trigger("click");
+    await wrapper.get('button[aria-label="Limit hinzufügen"]').trigger("click");
+    await flushPromises();
+
+    await wrapper.get('.limit-add-form input[type="text"]').setValue("-2");
+    await flushPromises();
+    expect(createLimit).not.toHaveBeenCalled();
+    expect(wrapper.get('[role="alert"]').text()).toContain("Die Menge darf nicht negativ sein.");
+    expect(wrapper.get(".limit-add-form .v-input--error").exists()).toBe(true);
+
+    await wrapper.get('.limit-add-form input[type="text"]').setValue("2,5");
+    await flushPromises();
+    expect(wrapper.get('[role="alert"]').text()).toContain("Anzahl-Limits brauchen eine ganze Zahl.");
+
+    const allCategories = wrapper.get(".limit-add-form .v-switch input");
+    await allCategories.setValue(false);
+    await wrapper.get('.limit-add-form input[type="text"]').setValue("3");
+    await flushPromises();
+    expect(wrapper.get('[role="alert"]').text()).toContain("Bitte mindestens eine Kategorie wählen oder alle Kategorien aktivieren.");
+    expect(wrapper.get(".limit-add-form__categories--error").exists()).toBe(true);
   });
 });
