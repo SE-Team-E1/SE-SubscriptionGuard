@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import { formatPercent } from "./limitDisplay";
 
-const props = defineProps<{ percent: number }>();
+const props = defineProps<{ percent: number; inactive?: boolean }>();
 const overshot = computed(() => props.percent > 100);
 const fill = computed(() => overshot.value ? 100 / props.percent * 100 : Math.max(0, props.percent));
 const stops = [
@@ -24,8 +24,8 @@ const color = computed(() => {
 <template>
   <div
     class="limit-progress"
-    :class="{ 'limit-progress--overshot': overshot }"
-    :style="{ '--limit-fill': `${fill}%`, '--limit-color': color }"
+    :class="{ 'limit-progress--overshot': overshot, 'limit-progress--inactive': inactive }"
+    :style="{ '--limit-fill': `${fill}%`, '--limit-color': inactive ? '#9e9e9e' : color }"
     role="img"
     :aria-label="`Auslastung: ${formatPercent(percent)}`"
   >
@@ -66,6 +66,10 @@ const color = computed(() => {
 .limit-progress--overshot .limit-progress__fill {
   border-start-end-radius: 0;
   border-end-end-radius: 0;
+}
+
+.limit-progress--inactive {
+  opacity: 0.55;
 }
 
 .limit-progress__marker {

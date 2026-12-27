@@ -139,6 +139,7 @@ app.provide<LimitReader, string>("limitService", useMockRepositories
     retryLimitCategories: async (limits) => limits,
     deleteLimit: async () => {},
     createLimit: async () => { throw new Error("Mock create is not available."); },
+    updateLimit: async () => { throw new Error("Mock update is not available."); },
     listCategories: async () => [],
   }
   : new LimitService(new RestLimitRepository(getAccessToken), categoryRepository));

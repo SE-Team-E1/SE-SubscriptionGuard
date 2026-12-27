@@ -1,13 +1,42 @@
 <script setup lang="ts">
-import { mdiHelpCircleOutline, mdiPencilOutline } from "@mdi/js";
+import { mdiClose, mdiContentSaveOutline, mdiHelpCircleOutline, mdiPencilOutline } from "@mdi/js";
 import { computed } from "vue";
+import type { Limit } from "@/domain/limitModel";
+import type { Category } from "@/domain/subscriptionModel";
+import type { LimitDraft, LimitDraftErrors } from "../composables/useLimitDraft";
 import type { LimitReadResult } from "../services/limitService";
 import HoldDeleteButton from "./HoldDeleteButton.vue";
+import LimitDraftFields from "./LimitDraftFields.vue";
 import LimitProgress from "./LimitProgress.vue";
 import { formatLimitPeriod, formatLimitUnit, formatPercent, formatQuantity } from "./limitDisplay";
 
-const props = defineProps<{ limit: LimitReadResult; percent: number; deleting?: boolean }>();
-const emit = defineEmits<{ delete: [id: string] }>();
+const props = defineProps<{
+  limit: LimitReadResult;
+  percent: number;
+  deleting?: boolean;
+  editing?: boolean;
+  editDisabled?: boolean;
+  draft?: LimitDraft;
+  availableCategories?: readonly Category[];
+  selectedCategories?: readonly Category[];
+  categoriesFailed?: boolean;
+  saving?: boolean;
+  errors?: LimitDraftErrors;
+  errorMessages?: readonly string[];
+  showPeriod?: boolean;
+  setUnit?: (unit: LimitDraft["unit"]) => void;
+  setQuantity?: (quantity: string | null) => void;
+  setPeriod?: (period: Limit["period"]) => void;
+  setAllCategories?: (allCategories: boolean | null) => void;
+  selectCategory?: (id: string | null) => void;
+  removeCategory?: (id: string) => void;
+}>();
+const emit = defineEmits<{
+  delete: [id: string];
+  edit: [limit: LimitReadResult];
+  cancel: [];
+  save: [];
+}>();
 const categories = computed(() => {
   const { limit } = props;
   const resolved = "categoryError" in limit ? limit.resolvedCategories : limit.categories;
@@ -22,10 +51,11 @@ const categories = computed(() => {
   }
   return chips;
 });
+const canEdit = computed(() => !("categoryError" in props.limit) && !props.editDisabled);
 </script>
 
 <template>
-  <v-expansion-panel :value="limit.id" class="limit-row">
+  <v-expansion-panel :value="limit.id" class="limit-row" :class="{ 'limit-row--editing': editing }">
     <v-expansion-panel-title>
       <div class="limit-row__summary">
         <div class="limit-row__line">
@@ -36,39 +66,74 @@ const categories = computed(() => {
             </span>
             <span v-if="categories.length > 3" class="limit-row__bubble" aria-hidden="true">+{{ categories.length - 3 }}</span>
           </span>
-          <span class="limit-row__percent">
+          <span class="limit-row__percent" :class="{ 'limit-row__percent--stale': editing }">
             {{ formatPercent(percent) }}
             <span v-if="percent >= 100"> · {{ percent > 100 ? "Überschritten" : "Erreicht" }}</span>
           </span>
         </div>
-        <LimitProgress :percent="percent" />
+        <LimitProgress :percent="percent" :inactive="editing" />
       </div>
     </v-expansion-panel-title>
     <v-expansion-panel-text>
-      <p class="mb-2">
-        <template v-if="limit.unit !== 'COUNT'">{{ formatLimitPeriod(limit.period) }} · </template>
-        {{ formatQuantity(limit.usage.used, limit.unit) }} / {{ formatQuantity(limit.quantity, limit.unit) }}
-      </p>
-      <div v-if="categories === null">Alle Kategorien</div>
-      <div v-else class="limit-row__chips">
-        <v-chip
-          v-for="category in categories"
-          :key="category.id"
-          variant="outlined"
-          size="small"
-          :prepend-icon="category.icon"
-        >{{ category.name }}</v-chip>
-      </div>
-      <p v-if="limit.unit === 'COUNT'" class="mt-2">Gezählt werden passende Abos, nicht einzelne Abbuchungen.</p>
-      <p v-if="limit.usage.excludedByCurrencyCount > 0" class="mt-2">
-        Abos in anderer Währung nicht berücksichtigt: {{ limit.usage.excludedByCurrencyCount }}
-      </p>
-      <p v-if="limit.usage.excludedByCategoryCount > 0" class="mt-2">
-        Abos außerhalb der ausgewählten Kategorien: {{ limit.usage.excludedByCategoryCount }}
-      </p>
+      <template v-if="editing && draft && errors && errorMessages && setUnit && setQuantity && setPeriod && setAllCategories && selectCategory && removeCategory">
+        <div class="limit-row__edit">
+          <LimitDraftFields
+            :draft="draft"
+            :available-categories="availableCategories ?? []"
+            :selected-categories="selectedCategories ?? []"
+            :categories-failed="Boolean(categoriesFailed)"
+            :errors="errors"
+            :error-messages="errorMessages"
+            :show-period="Boolean(showPeriod)"
+            :set-unit="setUnit"
+            :set-quantity="setQuantity"
+            :set-period="setPeriod"
+            :set-all-categories="setAllCategories"
+            :select-category="selectCategory"
+            :remove-category="removeCategory"
+          />
+        </div>
+      </template>
+      <template v-else>
+        <p class="mb-2">
+          <template v-if="limit.unit !== 'COUNT'">{{ formatLimitPeriod(limit.period) }} · </template>
+          {{ formatQuantity(limit.usage.used, limit.unit) }} / {{ formatQuantity(limit.quantity, limit.unit) }}
+        </p>
+        <div v-if="categories === null">Alle Kategorien</div>
+        <div v-else class="limit-row__chips">
+          <v-chip
+            v-for="category in categories"
+            :key="category.id"
+            variant="outlined"
+            size="small"
+            :prepend-icon="category.icon"
+          >{{ category.name }}</v-chip>
+        </div>
+        <p v-if="limit.unit === 'COUNT'" class="mt-2">Gezählt werden passende Abos, nicht einzelne Abbuchungen.</p>
+        <p v-if="limit.usage.excludedByCurrencyCount > 0" class="mt-2">
+          Abos in anderer Währung nicht berücksichtigt: {{ limit.usage.excludedByCurrencyCount }}
+        </p>
+        <p v-if="limit.usage.excludedByCategoryCount > 0" class="mt-2">
+          Abos außerhalb der ausgewählten Kategorien: {{ limit.usage.excludedByCategoryCount }}
+        </p>
+      </template>
       <div class="limit-row__actions">
-        <v-btn variant="text" :icon="mdiPencilOutline" aria-label="Limit bearbeiten" disabled />
-        <HoldDeleteButton :disabled="deleting" @confirm="emit('delete', limit.id)" />
+        <v-btn
+          variant="text"
+          :icon="editing ? mdiClose : mdiPencilOutline"
+          :aria-label="editing ? 'Bearbeiten abbrechen' : 'Limit bearbeiten'"
+          :disabled="editing ? saving : !canEdit"
+          @click="editing ? emit('cancel') : emit('edit', limit)"
+        />
+        <v-btn
+          v-if="editing"
+          variant="text"
+          :icon="mdiContentSaveOutline"
+          aria-label="Limit speichern"
+          :loading="saving"
+          @click="emit('save')"
+        />
+        <HoldDeleteButton v-else :disabled="deleting" @confirm="emit('delete', limit.id)" />
       </div>
     </v-expansion-panel-text>
   </v-expansion-panel>
@@ -92,6 +157,10 @@ const categories = computed(() => {
 
 .limit-row__percent {
   margin-inline-start: auto;
+}
+
+.limit-row__percent--stale {
+  color: rgba(var(--v-theme-on-surface), 0.45);
 }
 
 .limit-row__icons {
@@ -125,5 +194,11 @@ const categories = computed(() => {
 
 .limit-row__actions {
   margin-top: 12px;
+}
+
+.limit-row__edit {
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(var(--v-theme-on-surface), 0.06);
 }
 </style>

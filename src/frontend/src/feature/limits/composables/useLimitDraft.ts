@@ -1,7 +1,8 @@
 import { computed, ref, shallowRef } from "vue";
 import { Currency } from "@/domain/domain";
-import { validateLimitSettings, type Limit, type LimitSettings, type LimitUnit } from "@/domain/limitModel";
+import { validateLimitSettings, type Limit, type LimitChanges, type LimitSettings, type LimitUnit } from "@/domain/limitModel";
 import type { Category } from "@/domain/subscriptionModel";
+import type { LimitReadResult } from "../services/limitService";
 
 export interface LimitDraft {
   unit: LimitUnit;
@@ -32,6 +33,21 @@ function emptyLimitDraft(): LimitDraft {
   };
 }
 
+function categoriesOf(limit: LimitReadResult): readonly Category[] | null {
+  return "categoryError" in limit ? limit.resolvedCategories : limit.categories;
+}
+
+function draftFromLimit(limit: LimitReadResult): LimitDraft {
+  const categories = categoriesOf(limit);
+  return {
+    unit: limit.unit,
+    quantity: String(limit.quantity),
+    period: limit.period,
+    allCategories: categories === null,
+    selectedCategoryIds: categories?.map((category) => category.id.value) ?? [],
+  };
+}
+
 function parseQuantity(raw: string): number | null {
   const trimmed = raw.trim().replace(",", ".");
   if (!trimmed) return null;
@@ -51,11 +67,21 @@ function quantityError(unit: LimitUnit, raw: string): string | null {
   return null;
 }
 
+function mergeCategories(primary: readonly Category[], extra: readonly Category[]): Category[] {
+  const byId = new Map(primary.map((category) => [category.id.value, category]));
+  for (const category of extra) {
+    if (!byId.has(category.id.value)) byId.set(category.id.value, category);
+  }
+  return [...byId.values()];
+}
+
 export function useLimitDraft(
   createLimit: (settings: LimitSettings) => Promise<unknown>,
+  updateLimit: (id: string, changes: LimitChanges) => Promise<unknown>,
   listCategories: () => Promise<Category[]>,
 ) {
   const adding = ref(false);
+  const editingId = ref<string | null>(null);
   const draft = ref<LimitDraft>(emptyLimitDraft());
   const categories = shallowRef<Category[]>([]);
   const categoriesFailed = ref(false);
@@ -98,6 +124,13 @@ export function useLimitDraft(
 
   function patch(changes: Partial<LimitDraft>): void {
     draft.value = { ...draft.value, ...changes };
+  }
+
+  function resetValidation(): void {
+    formError.value = null;
+    quantityTouched.value = false;
+    categoriesTouched.value = false;
+    submitted.value = false;
   }
 
   function setUnit(unit: LimitUnit): void {
@@ -156,28 +189,38 @@ export function useLimitDraft(
     return settings;
   }
 
-  async function open(): Promise<void> {
-    adding.value = true;
-    formError.value = null;
-    quantityTouched.value = false;
-    categoriesTouched.value = false;
-    submitted.value = false;
+  async function loadCategories(seed: readonly Category[] = []): Promise<void> {
     categoriesFailed.value = false;
     try {
-      categories.value = await listCategories();
+      categories.value = mergeCategories(await listCategories(), seed);
     } catch {
-      categories.value = [];
-      categoriesFailed.value = true;
+      categories.value = [...seed];
+      categoriesFailed.value = seed.length === 0;
     }
+  }
+
+  async function open(): Promise<void> {
+    adding.value = true;
+    editingId.value = null;
+    draft.value = emptyLimitDraft();
+    resetValidation();
+    await loadCategories();
+  }
+
+  async function openEdit(limit: LimitReadResult): Promise<void> {
+    if ("categoryError" in limit) return;
+    adding.value = false;
+    editingId.value = limit.id;
+    draft.value = draftFromLimit(limit);
+    resetValidation();
+    await loadCategories(limit.categories ?? []);
   }
 
   function close(): void {
     adding.value = false;
+    editingId.value = null;
     draft.value = emptyLimitDraft();
-    formError.value = null;
-    quantityTouched.value = false;
-    categoriesTouched.value = false;
-    submitted.value = false;
+    resetValidation();
   }
 
   async function save(): Promise<void> {
@@ -188,7 +231,8 @@ export function useLimitDraft(
       return;
     }
     try {
-      await createLimit(settings);
+      if (editingId.value) await updateLimit(editingId.value, settings);
+      else await createLimit(settings);
       close();
     } catch {
       formError.value = "Limit konnte nicht gespeichert werden.";
@@ -198,8 +242,11 @@ export function useLimitDraft(
   }
 
   return {
-    adding, draft, categories, selectedCategories, availableCategories,
+    adding, editingId, draft, categories, selectedCategories, availableCategories,
     categoriesFailed, saving, errors, errorMessages, showPeriod,
-    setUnit, setQuantity, setPeriod, setAllCategories, selectCategory, removeCategory, open, close, save,
+    setUnit, setQuantity, setPeriod, setAllCategories, selectCategory, removeCategory,
+    open, openEdit, close, save,
   };
 }
+
+export type LimitDraftApi = ReturnType<typeof useLimitDraft>;

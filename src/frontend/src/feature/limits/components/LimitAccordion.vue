@@ -10,12 +10,12 @@ import { formatPercent } from "./limitDisplay";
 
 const {
   items, mostUsed, reachedCount, state, deletingId,
-  load, retryCategories, deleteLimit, dismissDeleteError, createLimit, listCategories,
+  load, retryCategories, deleteLimit, dismissDeleteError, createLimit, updateLimit, listCategories,
 } = useLimits();
 const {
-  adding, draft, availableCategories, selectedCategories, categoriesFailed, saving, errors, errorMessages, showPeriod,
-  setUnit, setQuantity, setPeriod, setAllCategories, selectCategory, removeCategory, open, close, save,
-} = useLimitDraft(createLimit, listCategories);
+  adding, editingId, draft, availableCategories, selectedCategories, categoriesFailed, saving, errors, errorMessages, showPeriod,
+  setUnit, setQuantity, setPeriod, setAllCategories, selectCategory, removeCategory, open, openEdit, close, save,
+} = useLimitDraft(createLimit, updateLimit, listCategories);
 </script>
 
 <template>
@@ -54,7 +54,7 @@ const {
           class="limits-add"
           variant="outlined"
           :aria-label="adding ? 'Limit hinzufügen abbrechen' : 'Limit hinzufügen'"
-          :disabled="state.status !== 'ready' || saving"
+          :disabled="state.status !== 'ready' || saving || Boolean(editingId)"
           @click="adding ? close() : open()"
         >
           <v-icon :icon="adding ? mdiClose : mdiPlus" size="small" />
@@ -99,7 +99,26 @@ const {
             :key="item.limit.id"
             v-bind="item"
             :deleting="deletingId === item.limit.id"
+            :editing="editingId === item.limit.id"
+            :edit-disabled="adding || Boolean(editingId && editingId !== item.limit.id)"
+            :draft="draft"
+            :available-categories="availableCategories"
+            :selected-categories="selectedCategories"
+            :categories-failed="categoriesFailed"
+            :saving="saving"
+            :errors="errors"
+            :error-messages="errorMessages"
+            :show-period="showPeriod"
+            :set-unit="setUnit"
+            :set-quantity="setQuantity"
+            :set-period="setPeriod"
+            :set-all-categories="setAllCategories"
+            :select-category="selectCategory"
+            :remove-category="removeCategory"
             @delete="deleteLimit"
+            @edit="openEdit"
+            @cancel="close"
+            @save="save"
           />
         </v-expansion-panels>
       </template>

@@ -1,11 +1,11 @@
 import { computed, inject, onMounted, shallowRef } from "vue";
-import type { LimitSettings } from "@/domain/limitModel";
+import type { LimitChanges, LimitSettings } from "@/domain/limitModel";
 import type { Category } from "@/domain/subscriptionModel";
 import type { LimitReadResult, LimitService } from "@/feature/limits/services/limitService";
 
 export type LimitReader = Pick<
   LimitService,
-  "listLimits" | "retryLimitCategories" | "deleteLimit" | "createLimit" | "listCategories"
+  "listLimits" | "retryLimitCategories" | "deleteLimit" | "createLimit" | "updateLimit" | "listCategories"
 >;
 
 export type LimitUiState =
@@ -98,6 +98,22 @@ export function useLimits() {
     return created;
   };
 
+  const updateLimit = async (id: string, changes: LimitChanges) => {
+    const current = state.value;
+    if (!service || current.status !== "ready") {
+      throw new Error("Limits are not ready.");
+    }
+    const updated = await service.updateLimit(id, changes);
+    const latest = state.value;
+    if (latest.status === "ready") {
+      state.value = readyState(
+        latest.limits.map((limit) => limit.id === id ? updated : limit),
+        latest.deleteFailed,
+      );
+    }
+    return updated;
+  };
+
   const listCategories = async (): Promise<Category[]> => {
     if (!service) throw new Error("Limits are not configured.");
     return service.listCategories();
@@ -106,6 +122,6 @@ export function useLimits() {
   onMounted(load);
   return {
     items, mostUsed, reachedCount, state, deletingId,
-    load, retryCategories, deleteLimit, dismissDeleteError, createLimit, listCategories,
+    load, retryCategories, deleteLimit, dismissDeleteError, createLimit, updateLimit, listCategories,
   };
 }
