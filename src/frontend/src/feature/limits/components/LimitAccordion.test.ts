@@ -33,6 +33,7 @@ function mountOverview(
   deleteLimit: (id: string) => Promise<void> = vi.fn(async () => {}),
   createLimit: (settings: LimitSettings) => Promise<LimitReadResult> = vi.fn(async (settings) => makeLimit("created", 0, settings)),
   listCategories: () => Promise<Category[]> = vi.fn(async () => []),
+  updateLimit: (id: string, changes: LimitSettings) => Promise<LimitReadResult> = vi.fn(async (id, changes) => makeLimit(id, 10, changes)),
 ) {
   const vuetify = createVuetify({ components, directives, icons: { defaultSet: "mdi", sets: { mdi } } });
   return mount(router ? RouterView : OverviewView, {
@@ -41,7 +42,7 @@ function mountOverview(
       stubs: { TotalCostAccordion: true },
       provide: {
         limitService: listLimits
-          ? { listLimits, retryLimitCategories, deleteLimit, createLimit, listCategories }
+          ? { listLimits, retryLimitCategories, deleteLimit, createLimit, updateLimit, listCategories }
           : null,
       },
     },
@@ -322,5 +323,38 @@ describe("Abo-Limits on the overview", () => {
     await flushPromises();
     expect(wrapper.get('[role="alert"]').text()).toContain("Bitte mindestens eine Kategorie wählen oder alle Kategorien aktivieren.");
     expect(wrapper.find(".limit-add-form__categories--error").exists()).toBe(true);
+  });
+
+  test("edits a limit in place, greys stale usage and saves through update", async () => {
+    const updateLimit = vi.fn(async (id: string, changes: LimitSettings) => makeLimit(id, 10, changes));
+    const wrapper = mountOverview(
+      async () => [makeLimit("edit-me", 10)],
+      undefined, undefined, undefined, undefined, undefined, updateLimit,
+    );
+    await flushPromises();
+    await wrapper.get(".v-expansion-panel-title").trigger("click");
+    const row = wrapper.get(".limit-row");
+    await row.get(".v-expansion-panel-title").trigger("click");
+    await row.get('button[aria-label="Limit bearbeiten"]').trigger("click");
+    await flushPromises();
+
+    expect(row.find(".limit-progress--inactive").exists()).toBe(true);
+    expect(row.get(".limit-row__percent").classes()).toContain("limit-row__percent--stale");
+    expect(row.text()).not.toContain("nicht einzelne Abbuchungen");
+    expect(row.get(".v-expansion-panel-text").text()).not.toMatch(/10\s*\/\s*100/);
+    expect(row.find(".limit-row__edit").exists()).toBe(true);
+    expect(row.find('button[aria-label="Bearbeiten abbrechen"]').exists()).toBe(true);
+    expect(row.find('button[aria-label^="Limit löschen"]').exists()).toBe(false);
+
+    await row.get('input[inputmode="decimal"]').setValue("20");
+    await row.get('button[aria-label="Limit speichern"]').trigger("click");
+    await flushPromises();
+    expect(updateLimit).toHaveBeenCalledWith("edit-me", {
+      unit: "COUNT",
+      quantity: 20,
+      period: "monthly",
+      categories: null,
+    });
+    expect(row.find(".limit-row__edit").exists()).toBe(false);
   });
 });
