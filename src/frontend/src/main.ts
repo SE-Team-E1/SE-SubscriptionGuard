@@ -134,7 +134,13 @@ if (useMockRepositories) {
 app.provide<CategoryRepository, string>("categoryRepository", categoryRepository);
 app.provide<AuthSessionService, string>("authSessionService", new AuthSessionService(authRepository, session));
 app.provide<LimitReader, string>("limitService", useMockRepositories
-  ? { listLimits: async () => [], retryLimitCategories: async (limits) => limits, deleteLimit: async () => {} }
+  ? {
+    listLimits: async () => [],
+    retryLimitCategories: async (limits) => limits,
+    deleteLimit: async () => {},
+    createLimit: async () => { throw new Error("Mock create is not available."); },
+    listCategories: async () => [],
+  }
   : new LimitService(new RestLimitRepository(getAccessToken), categoryRepository));
 
 installSessionGuard(router, session)

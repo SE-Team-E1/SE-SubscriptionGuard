@@ -1,12 +1,21 @@
 <script setup lang="ts">
-import { mdiPlus, mdiRefresh } from "@mdi/js";
+import { mdiClose, mdiPlus, mdiRefresh } from "@mdi/js";
+import { useLimitDraft } from "../composables/useLimitDraft";
 import { useLimits } from "../composables/useLimits";
+import LimitAddForm from "./LimitAddForm.vue";
 import LimitNotice from "./LimitNotice.vue";
 import LimitProgress from "./LimitProgress.vue";
 import LimitRow from "./LimitRow.vue";
 import { formatPercent } from "./limitDisplay";
 
-const { items, mostUsed, reachedCount, state, deletingId, load, retryCategories, deleteLimit, dismissDeleteError } = useLimits();
+const {
+  items, mostUsed, reachedCount, state, deletingId,
+  load, retryCategories, deleteLimit, dismissDeleteError, createLimit, listCategories,
+} = useLimits();
+const {
+  adding, draft, availableCategories, selectedCategories, categoriesFailed, saving, errors, errorMessages, showPeriod,
+  setUnit, setQuantity, setPeriod, setAllCategories, selectCategory, removeCategory, open, close, save,
+} = useLimitDraft(createLimit, listCategories);
 </script>
 
 <template>
@@ -40,9 +49,35 @@ const { items, mostUsed, reachedCount, state, deletingId, load, retryCategories,
       </div>
     </v-expansion-panel-title>
     <v-expansion-panel-text v-if="state.status !== 'error'">
-      <v-btn class="mb-3 limits-add" variant="outlined" aria-label="Limit hinzufügen" disabled>
-        <v-icon :icon="mdiPlus" size="small" />
-      </v-btn>
+      <div class="limits-toolbar">
+        <v-btn
+          class="limits-add"
+          variant="outlined"
+          :aria-label="adding ? 'Limit hinzufügen abbrechen' : 'Limit hinzufügen'"
+          :disabled="state.status !== 'ready' || saving"
+          @click="adding ? close() : open()"
+        >
+          <v-icon :icon="adding ? mdiClose : mdiPlus" size="small" />
+        </v-btn>
+      </div>
+      <LimitAddForm
+        v-if="adding"
+        :draft="draft"
+        :available-categories="availableCategories"
+        :selected-categories="selectedCategories"
+        :categories-failed="categoriesFailed"
+        :saving="saving"
+        :errors="errors"
+        :error-messages="errorMessages"
+        :show-period="showPeriod"
+        :set-unit="setUnit"
+        :set-quantity="setQuantity"
+        :set-period="setPeriod"
+        :set-all-categories="setAllCategories"
+        :select-category="selectCategory"
+        :remove-category="removeCategory"
+        :save="save"
+      />
       <p v-if="state.status === 'loading'" role="status">Limits werden geladen …</p>
       <p v-else-if="items.length === 0">Noch keine Limits vorhanden.</p>
       <template v-else>
@@ -99,6 +134,10 @@ const { items, mostUsed, reachedCount, state, deletingId, load, retryCategories,
 
 .limit-items {
   gap: 8px;
+}
+
+.limits-toolbar {
+  margin-bottom: 12px;
 }
 
 .limits-add {
