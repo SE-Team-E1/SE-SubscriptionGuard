@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { mdiPlus, mdiRefresh } from "@mdi/js";
 import { useLimits } from "../composables/useLimits";
+import LimitNotice from "./LimitNotice.vue";
 import LimitProgress from "./LimitProgress.vue";
 import LimitRow from "./LimitRow.vue";
 import { formatPercent } from "./limitDisplay";
 
-const { items, mostUsed, reachedCount, state, load, retryCategories } = useLimits();
+const { items, mostUsed, reachedCount, state, deletingId, load, retryCategories, deleteLimit, dismissDeleteError } = useLimits();
 </script>
 
 <template>
@@ -52,8 +53,19 @@ const { items, mostUsed, reachedCount, state, load, retryCategories } = useLimit
         <p v-else-if="state.categoryStatus === 'loading'" role="status" class="mb-2">
           Kategorien werden geladen …
         </p>
+        <LimitNotice
+          v-if="state.deleteFailed"
+          message="Limit konnte nicht gelöscht werden."
+          @dismiss="dismissDeleteError"
+        />
         <v-expansion-panels multiple class="limit-items">
-          <LimitRow v-for="item in items" :key="item.limit.id" v-bind="item" />
+          <LimitRow
+            v-for="item in items"
+            :key="item.limit.id"
+            v-bind="item"
+            :deleting="deletingId === item.limit.id"
+            @delete="deleteLimit"
+          />
         </v-expansion-panels>
       </template>
     </v-expansion-panel-text>

@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { mdiDeleteOutline, mdiHelpCircleOutline, mdiPencilOutline } from "@mdi/js";
+import { mdiHelpCircleOutline, mdiPencilOutline } from "@mdi/js";
 import { computed } from "vue";
 import type { LimitReadResult } from "../services/limitService";
+import HoldDeleteButton from "./HoldDeleteButton.vue";
 import LimitProgress from "./LimitProgress.vue";
 import { formatLimitPeriod, formatLimitUnit, formatPercent, formatQuantity } from "./limitDisplay";
 
-const props = defineProps<{ limit: LimitReadResult; percent: number }>();
+const props = defineProps<{ limit: LimitReadResult; percent: number; deleting?: boolean }>();
+const emit = defineEmits<{ delete: [id: string] }>();
 const categories = computed(() => {
   const { limit } = props;
   const resolved = "categoryError" in limit ? limit.resolvedCategories : limit.categories;
@@ -66,7 +68,7 @@ const categories = computed(() => {
       </p>
       <div class="limit-row__actions">
         <v-btn variant="text" :icon="mdiPencilOutline" aria-label="Limit bearbeiten" disabled />
-        <v-btn variant="text" :icon="mdiDeleteOutline" aria-label="Limit löschen" disabled />
+        <HoldDeleteButton :disabled="deleting" @confirm="emit('delete', limit.id)" />
       </div>
     </v-expansion-panel-text>
   </v-expansion-panel>

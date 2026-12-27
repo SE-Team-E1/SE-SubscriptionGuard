@@ -1,6 +1,6 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { mdiDeleteOutline, mdiPencilOutline, mdiPlus, mdiTagOutline } from "@mdi/js";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { createVuetify } from "vuetify";
 import * as components from "vuetify/components";
 import * as directives from "vuetify/directives";
@@ -30,18 +30,30 @@ function mountOverview(
   listLimits: (() => Promise<LimitReadResult[]>) | null,
   retryLimitCategories: (limits: LimitReadResult[]) => Promise<LimitReadResult[]> = vi.fn(async (limits) => limits),
   router?: ReturnType<typeof createRouter>,
+  deleteLimit: (id: string) => Promise<void> = vi.fn(async () => {}),
 ) {
   const vuetify = createVuetify({ components, directives, icons: { defaultSet: "mdi", sets: { mdi } } });
   return mount(router ? RouterView : OverviewView, {
     global: {
       plugins: router ? [vuetify, router] : [vuetify],
       stubs: { TotalCostAccordion: true },
-      provide: { limitService: listLimits ? { listLimits, retryLimitCategories } : null },
+      provide: { limitService: listLimits ? { listLimits, retryLimitCategories, deleteLimit } : null },
     },
   });
 }
 
+async function openLimitActions(wrapper: ReturnType<typeof mountOverview>) {
+  await wrapper.get(".v-expansion-panel-title").trigger("click");
+  const row = wrapper.get(".limit-row");
+  await row.get(".v-expansion-panel-title").trigger("click");
+  return row.get('button[aria-label^="Limit löschen"]');
+}
+
 describe("Abo-Limits on the overview", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   test("summarizes the most-used limit and marks the threshold only for overage", async () => {
     const wrapper = mountOverview(async () => [
       makeLimit("within", 73),
@@ -95,9 +107,10 @@ describe("Abo-Limits on the overview", () => {
       "Filme", "Sport", "Musik", "Zeitung", "Unbekannte Kategorie",
     ]);
     const editButton = filtered!.get('button[disabled][aria-label="Limit bearbeiten"]');
-    const deleteButton = filtered!.get('button[disabled][aria-label="Limit löschen"]');
+    const deleteButton = filtered!.get('button[aria-label^="Limit löschen"]');
     expect(editButton.get("svg path").attributes("d")).toBe(mdiPencilOutline);
     expect(deleteButton.get("svg path").attributes("d")).toBe(mdiDeleteOutline);
+    expect(deleteButton.attributes("disabled")).toBeUndefined();
     await all!.get(".v-expansion-panel-title").trigger("click");
     expect(all!.text()).toContain("Alle Kategorien");
     expect(all!.text()).toContain("nicht einzelne Abbuchungen");
@@ -181,5 +194,53 @@ describe("Abo-Limits on the overview", () => {
     expect(wrapper.text()).toMatch(/Höchste Auslastung\s*67\s*%/);
     const bar = wrapper.get<HTMLElement>(".limit-progress");
     expect(parseFloat(bar.element.style.getPropertyValue("--limit-fill"))).toBeCloseTo(200 / 3);
+  });
+
+  test("deletes a limit only after the delete button is held for 4 seconds", async () => {
+    vi.useFakeTimers();
+    const deleteLimit = vi.fn(async () => {});
+    const wrapper = mountOverview(async () => [makeLimit("keep", 10)], undefined, undefined, deleteLimit);
+    await flushPromises();
+    const deleteButton = await openLimitActions(wrapper);
+
+    await deleteButton.trigger("pointerdown");
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(deleteButton.classes()).toContain("hold-delete--holding");
+    expect(deleteLimit).not.toHaveBeenCalled();
+    await deleteButton.trigger("pointerup");
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(deleteLimit).not.toHaveBeenCalled();
+    expect(wrapper.find(".limit-row").exists()).toBe(true);
+
+    await deleteButton.trigger("pointerdown");
+    await vi.advanceTimersByTimeAsync(4000);
+    await flushPromises();
+    expect(deleteLimit).toHaveBeenCalledWith("keep");
+    expect(wrapper.find(".limit-row").exists()).toBe(false);
+    expect(wrapper.text()).toContain("Noch keine Limits vorhanden");
+  });
+
+  test("keeps the limit and shows an error when deletion fails", async () => {
+    vi.useFakeTimers();
+    const deleteLimit = vi.fn(async () => {
+      throw new Error("network");
+    });
+    const wrapper = mountOverview(async () => [makeLimit("keep", 10)], undefined, undefined, deleteLimit);
+    await flushPromises();
+    const deleteButton = await openLimitActions(wrapper);
+
+    await deleteButton.trigger("pointerdown");
+    await vi.advanceTimersByTimeAsync(4000);
+    await flushPromises();
+    expect(deleteLimit).toHaveBeenCalledWith("keep");
+    expect(wrapper.get(".limit-row").exists()).toBe(true);
+    const notice = wrapper.get(".limit-notice");
+    expect(notice.attributes("role")).toBe("alert");
+    expect(notice.text()).toBe("Limit konnte nicht gelöscht werden.");
+    expect(notice.find(".limit-notice__progress").exists()).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(wrapper.find(".limit-notice").exists()).toBe(false);
+    expect(wrapper.get(".limit-row").exists()).toBe(true);
   });
 });
