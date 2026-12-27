@@ -216,7 +216,7 @@ describe("Abo-Limits on the overview", () => {
 
     await deleteButton.trigger("pointerdown");
     await vi.advanceTimersByTimeAsync(2000);
-    expect(deleteButton.classes()).toContain("hold-delete--holding");
+    expect(deleteButton.classes()).toContain("hold-button--holding");
     expect(deleteLimit).not.toHaveBeenCalled();
     await deleteButton.trigger("pointerup");
     await vi.advanceTimersByTimeAsync(4000);
@@ -326,6 +326,7 @@ describe("Abo-Limits on the overview", () => {
   });
 
   test("edits a limit in place, greys stale usage and saves through update", async () => {
+    vi.useFakeTimers();
     const updateLimit = vi.fn(async (id: string, changes: LimitSettings) => makeLimit(id, 10, changes));
     const wrapper = mountOverview(
       async () => [makeLimit("edit-me", 10)],
@@ -343,11 +344,17 @@ describe("Abo-Limits on the overview", () => {
     expect(row.text()).not.toContain("nicht einzelne Abbuchungen");
     expect(row.get(".v-expansion-panel-text").text()).not.toMatch(/10\s*\/\s*100/);
     expect(row.find(".limit-row__edit").exists()).toBe(true);
-    expect(row.find('button[aria-label="Bearbeiten abbrechen"]').exists()).toBe(true);
+    expect(row.find('button[aria-label^="Bearbeiten abbrechen"]').exists()).toBe(true);
     expect(row.find('button[aria-label^="Limit löschen"]').exists()).toBe(false);
 
     await row.get('input[inputmode="decimal"]').setValue("20");
-    await row.get('button[aria-label="Limit speichern"]').trigger("click");
+    const saveButton = row.get('button[aria-label^="Limit speichern"]');
+    expect(saveButton.attributes("disabled")).toBeUndefined();
+    await saveButton.trigger("pointerdown");
+    await vi.advanceTimersByTimeAsync(400);
+    expect(saveButton.classes()).toContain("hold-button--holding");
+    await vi.advanceTimersByTimeAsync(600);
+    await vi.advanceTimersByTimeAsync(3000);
     await flushPromises();
     expect(updateLimit).toHaveBeenCalledWith("edit-me", {
       unit: "COUNT",

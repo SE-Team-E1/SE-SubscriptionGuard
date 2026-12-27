@@ -5,6 +5,7 @@ import type { Limit } from "@/domain/limitModel";
 import type { Category } from "@/domain/subscriptionModel";
 import type { LimitDraft, LimitDraftErrors } from "../composables/useLimitDraft";
 import type { LimitReadResult } from "../services/limitService";
+import HoldButton from "./HoldButton.vue";
 import HoldDeleteButton from "./HoldDeleteButton.vue";
 import LimitDraftFields from "./LimitDraftFields.vue";
 import LimitProgress from "./LimitProgress.vue";
@@ -118,20 +119,31 @@ const canEdit = computed(() => !("categoryError" in props.limit) && !props.editD
         </p>
       </template>
       <div class="limit-row__actions">
-        <v-btn
-          variant="text"
-          :icon="editing ? mdiClose : mdiPencilOutline"
-          :aria-label="editing ? 'Bearbeiten abbrechen' : 'Limit bearbeiten'"
-          :disabled="editing ? saving : !canEdit"
-          @click="editing ? emit('cancel') : emit('edit', limit)"
+        <HoldButton
+          v-if="editing"
+          :icon="mdiClose"
+          fill="#546e7a"
+          :hold-ms="1000"
+          label="Bearbeiten abbrechen. Zum Abbrechen 1 Sekunde gedrückt halten."
+          :disabled="saving"
+          @confirm="emit('cancel')"
         />
         <v-btn
-          v-if="editing"
+          v-else
           variant="text"
+          :icon="mdiPencilOutline"
+          aria-label="Limit bearbeiten"
+          :disabled="!canEdit"
+          @click="emit('edit', limit)"
+        />
+        <HoldButton
+          v-if="editing"
           :icon="mdiContentSaveOutline"
-          aria-label="Limit speichern"
-          :loading="saving"
-          @click="emit('save')"
+          fill="#2e7d32"
+          :hold-ms="1000"
+          label="Limit speichern. Zum Speichern 1 Sekunde gedrückt halten."
+          :disabled="saving"
+          @confirm="emit('save')"
         />
         <HoldDeleteButton v-else :disabled="deleting" @confirm="emit('delete', limit.id)" />
       </div>
