@@ -142,4 +142,11 @@ describe("LimitService", () => {
     await service.deleteLimit(saved.id);
     expect(repository.remove).toHaveBeenCalledWith(saved.id);
   });
+
+  test("lists categories as domain objects", async () => {
+    categoryRepository.findAll.mockResolvedValueOnce([categoryDto]);
+
+    await expect(service.listCategories()).resolves.toEqual([category]);
+    expect(categoryRepository.findAll).toHaveBeenCalledTimes(1);
+  });
 });
