@@ -13,7 +13,7 @@ const {
   load, retryCategories, deleteLimit, dismissDeleteError, createLimit, updateLimit, listCategories,
 } = useLimits();
 const {
-  adding, editingId, draft, availableCategories, selectedCategories, categoriesFailed, saving, errors, errorMessages, showPeriod, hasChanges,
+  adding, editingId, draft, availableCategories, selectedCategories, categoriesFailed, saving, errors, errorMessages, showPeriod, canSave,
   setUnit, setQuantity, setPeriod, setAllCategories, selectCategory, removeCategory, open, openEdit, close, save,
 } = useLimitDraft(createLimit, updateLimit, listCategories);
 </script>
@@ -67,6 +67,7 @@ const {
         :selected-categories="selectedCategories"
         :categories-failed="categoriesFailed"
         :saving="saving"
+        :can-save="canSave"
         :errors="errors"
         :error-messages="errorMessages"
         :show-period="showPeriod"
@@ -106,7 +107,7 @@ const {
             :selected-categories="selectedCategories"
             :categories-failed="categoriesFailed"
             :saving="saving"
-            :can-save="hasChanges"
+            :can-save="canSave"
             :errors="errors"
             :error-messages="errorMessages"
             :show-period="showPeriod"

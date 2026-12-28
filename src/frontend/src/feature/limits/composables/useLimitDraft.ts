@@ -128,8 +128,7 @@ export function useLimitDraft(
     if (!quantityTouched.value && !submitted.value && !draft.value.quantity.trim()) return null;
     return quantityError(draft.value.unit, draft.value.quantity);
   });
-  const categoriesMessage = computed(() => {
-    if (!categoriesTouched.value && !submitted.value) return null;
+  const categoryIssue = computed(() => {
     if (draft.value.allCategories) return null;
     if (categoriesFailed.value) return "Kategorien konnten nicht geladen werden.";
     if (draft.value.selectedCategoryIds.length === 0) {
@@ -140,6 +139,10 @@ export function useLimitDraft(
     }
     return null;
   });
+  const categoriesMessage = computed(() => {
+    if (!categoriesTouched.value && !submitted.value) return null;
+    return categoryIssue.value;
+  });
   const errors = computed<LimitDraftErrors>(() => ({
     quantity: quantityMessage.value,
     categories: categoriesMessage.value,
@@ -149,6 +152,10 @@ export function useLimitDraft(
     [errors.value.quantity, errors.value.categories, errors.value.form].filter((message): message is string => Boolean(message)),
   );
   const hasChanges = computed(() => !baseline.value || !sameDraft(draft.value, baseline.value));
+  const draftValid = computed(() =>
+    quantityError(draft.value.unit, draft.value.quantity) === null && categoryIssue.value === null,
+  );
+  const canSave = computed(() => draftValid.value && hasChanges.value);
 
   function patch(changes: Partial<LimitDraft>): void {
     draft.value = { ...draft.value, ...changes };
@@ -275,7 +282,7 @@ export function useLimitDraft(
 
   return {
     adding, editingId, draft, categories, selectedCategories, availableCategories,
-    categoriesFailed, saving, errors, errorMessages, showPeriod, hasChanges,
+    categoriesFailed, saving, errors, errorMessages, showPeriod, hasChanges, canSave,
     setUnit, setQuantity, setPeriod, setAllCategories, selectCategory, removeCategory,
     open, openEdit, close, save,
   };

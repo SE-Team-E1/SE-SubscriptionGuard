@@ -10,6 +10,7 @@ defineProps<{
   selectedCategories: readonly Category[];
   categoriesFailed: boolean;
   saving: boolean;
+  canSave: boolean;
   errors: LimitDraftErrors;
   errorMessages: readonly string[];
   showPeriod: boolean;
@@ -40,7 +41,7 @@ defineProps<{
       :select-category="selectCategory"
       :remove-category="removeCategory"
     />
-    <v-btn type="submit" color="primary" variant="flat" :loading="saving" aria-label="Limit speichern">
+    <v-btn type="submit" color="primary" variant="flat" :loading="saving" :disabled="!canSave" aria-label="Limit speichern">
       Speichern
     </v-btn>
   </form>

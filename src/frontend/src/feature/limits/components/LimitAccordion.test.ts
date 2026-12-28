@@ -348,6 +348,8 @@ describe("Abo-Limits on the overview", () => {
     expect(row.find('button[aria-label^="Limit löschen"]').exists()).toBe(false);
     expect(row.get('button[aria-label^="Limit speichern"]').attributes("disabled")).toBeDefined();
 
+    await row.get('input[inputmode="decimal"]').setValue("-2");
+    expect(row.get('button[aria-label^="Limit speichern"]').attributes("disabled")).toBeDefined();
     await row.get('input[inputmode="decimal"]').setValue("20");
     const saveButton = row.get('button[aria-label^="Limit speichern"]');
     expect(saveButton.attributes("disabled")).toBeUndefined();
