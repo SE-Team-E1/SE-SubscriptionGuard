@@ -22,6 +22,7 @@ const props = defineProps<{
   selectedCategories?: readonly Category[];
   categoriesFailed?: boolean;
   saving?: boolean;
+  canSave?: boolean;
   errors?: LimitDraftErrors;
   errorMessages?: readonly string[];
   showPeriod?: boolean;
@@ -142,7 +143,7 @@ const canEdit = computed(() => !("categoryError" in props.limit) && !props.editD
           fill="#2e7d32"
           :hold-ms="1000"
           label="Limit speichern. Zum Speichern 1 Sekunde gedrückt halten."
-          :disabled="saving"
+          :disabled="saving || canSave === false"
           @confirm="emit('save')"
         />
         <HoldDeleteButton v-else :disabled="deleting" @confirm="emit('delete', limit.id)" />

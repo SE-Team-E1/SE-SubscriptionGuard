@@ -346,9 +346,11 @@ describe("Abo-Limits on the overview", () => {
     expect(row.find(".limit-row__edit").exists()).toBe(true);
     expect(row.find('button[aria-label^="Bearbeiten abbrechen"]').exists()).toBe(true);
     expect(row.find('button[aria-label^="Limit löschen"]').exists()).toBe(false);
+    expect(row.get('button[aria-label^="Limit speichern"]').attributes("disabled")).toBeDefined();
 
     await row.get('input[inputmode="decimal"]').setValue("20");
     const saveButton = row.get('button[aria-label^="Limit speichern"]');
+    expect(saveButton.attributes("disabled")).toBeUndefined();
     await saveButton.trigger("pointerdown");
     await vi.advanceTimersByTimeAsync(400);
     expect(saveButton.classes()).toContain("hold-button--holding");

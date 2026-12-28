@@ -67,6 +67,32 @@ function quantityError(unit: LimitUnit, raw: string): string | null {
   return null;
 }
 
+function sameQuantity(left: string, right: string): boolean {
+  const parsedLeft = parseQuantity(left);
+  const parsedRight = parseQuantity(right);
+  if (
+    parsedLeft !== null && parsedRight !== null
+    && Number.isFinite(parsedLeft) && Number.isFinite(parsedRight)
+  ) {
+    return parsedLeft === parsedRight;
+  }
+  return left.trim() === right.trim();
+}
+
+function sameCategories(left: LimitDraft, right: LimitDraft): boolean {
+  if (left.allCategories !== right.allCategories) return false;
+  if (left.allCategories) return true;
+  if (left.selectedCategoryIds.length !== right.selectedCategoryIds.length) return false;
+  const selected = new Set(left.selectedCategoryIds);
+  return right.selectedCategoryIds.every((id) => selected.has(id));
+}
+
+function sameDraft(left: LimitDraft, right: LimitDraft): boolean {
+  if (left.unit !== right.unit || !sameQuantity(left.quantity, right.quantity)) return false;
+  if (left.unit !== "COUNT" && left.period !== right.period) return false;
+  return sameCategories(left, right);
+}
+
 function mergeCategories(primary: readonly Category[], extra: readonly Category[]): Category[] {
   const byId = new Map(primary.map((category) => [category.id.value, category]));
   for (const category of extra) {
@@ -83,6 +109,7 @@ export function useLimitDraft(
   const adding = ref(false);
   const editingId = ref<string | null>(null);
   const draft = ref<LimitDraft>(emptyLimitDraft());
+  const baseline = ref<LimitDraft | null>(null);
   const categories = shallowRef<Category[]>([]);
   const categoriesFailed = ref(false);
   const saving = ref(false);
@@ -121,6 +148,7 @@ export function useLimitDraft(
   const errorMessages = computed(() =>
     [errors.value.quantity, errors.value.categories, errors.value.form].filter((message): message is string => Boolean(message)),
   );
+  const hasChanges = computed(() => !baseline.value || !sameDraft(draft.value, baseline.value));
 
   function patch(changes: Partial<LimitDraft>): void {
     draft.value = { ...draft.value, ...changes };
@@ -202,6 +230,7 @@ export function useLimitDraft(
   async function open(): Promise<void> {
     adding.value = true;
     editingId.value = null;
+    baseline.value = null;
     draft.value = emptyLimitDraft();
     resetValidation();
     await loadCategories();
@@ -212,6 +241,7 @@ export function useLimitDraft(
     adding.value = false;
     editingId.value = limit.id;
     draft.value = draftFromLimit(limit);
+    baseline.value = draftFromLimit(limit);
     resetValidation();
     await loadCategories(limit.categories ?? []);
   }
@@ -219,11 +249,13 @@ export function useLimitDraft(
   function close(): void {
     adding.value = false;
     editingId.value = null;
+    baseline.value = null;
     draft.value = emptyLimitDraft();
     resetValidation();
   }
 
   async function save(): Promise<void> {
+    if (editingId.value && !hasChanges.value) return;
     saving.value = true;
     const settings = validateDraft();
     if (!settings) {
@@ -243,7 +275,7 @@ export function useLimitDraft(
 
   return {
     adding, editingId, draft, categories, selectedCategories, availableCategories,
-    categoriesFailed, saving, errors, errorMessages, showPeriod,
+    categoriesFailed, saving, errors, errorMessages, showPeriod, hasChanges,
     setUnit, setQuantity, setPeriod, setAllCategories, selectCategory, removeCategory,
     open, openEdit, close, save,
   };
