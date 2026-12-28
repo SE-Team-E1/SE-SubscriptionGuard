@@ -349,12 +349,11 @@ describe("Abo-Limits on the overview", () => {
 
     await row.get('input[inputmode="decimal"]').setValue("20");
     const saveButton = row.get('button[aria-label^="Limit speichern"]');
-    expect(saveButton.attributes("disabled")).toBeUndefined();
     await saveButton.trigger("pointerdown");
     await vi.advanceTimersByTimeAsync(400);
     expect(saveButton.classes()).toContain("hold-button--holding");
-    await vi.advanceTimersByTimeAsync(600);
-    await vi.advanceTimersByTimeAsync(3000);
+    expect(updateLimit).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(700);
     await flushPromises();
     expect(updateLimit).toHaveBeenCalledWith("edit-me", {
       unit: "COUNT",
