@@ -10,9 +10,6 @@ env:
   IMAGE_NAME: ${{ github.repository }}
 
 jobs:
-  build-and-push:
-    runs-on: ubuntu-latest
-
   build-backend:
     runs-on: ubuntu-latest
     permissions:
@@ -45,8 +42,8 @@ jobs:
       - name: Build and push backend Docker image
         uses: docker/build-push-action@v5
         with:
-          context: src/python/django
-          file: src/python/django/Dockerfile
+          context: src/backend/django
+          file: src/backend/django/Dockerfile
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
