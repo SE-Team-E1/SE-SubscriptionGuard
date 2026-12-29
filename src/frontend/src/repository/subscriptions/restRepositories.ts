@@ -33,6 +33,23 @@ export class RestSubscriptionRepository implements SubscriptionRepository {
     }
   }
 
+  async findById(id: string): Promise<RestSubscriptionDTO | undefined> {
+    try {
+      const response = await authorizedFetch(this.getAccessToken, `/api/subscriptions/${encodeURIComponent(id)}/?format=json`);
+      // The backend answers 404 for unknown ids and for subscriptions of other users.
+      if (response.status === 404) {
+        return undefined;
+      }
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const jsonResponse: unknown = await response.json();
+      return parseRestSubscriptionDTO(jsonResponse);
+    } catch (error) {
+      throw new Error(`Could not fetch subscription`, {cause: error});
+    }
+  }
+
   async insert(newSubscription: RestSubscriptionDTO): Promise<RestSubscriptionDTO> {
     try {
       const apiPayload = {

@@ -137,3 +137,17 @@ describe("mocked category repository", () => {
     expect(findAllRes).toEqual([...defaultCategories, ...testDTOs]);
   })
 })
+
+describe('MockedSubscriptionRepository.findById', () => {
+  const subscriptions = createTestSubscriptionDTO(3);
+
+  test('returns the subscription with the given id', async () => {
+    const repo = new MockedSubscriptionRepository(subscriptions);
+    await expect(repo.findById('1')).resolves.toEqual(subscriptions[1]);
+  });
+
+  test('resolves undefined for an unknown id', async () => {
+    const repo = new MockedSubscriptionRepository(subscriptions);
+    await expect(repo.findById('does-not-exist')).resolves.toBeUndefined();
+  });
+});

@@ -4,6 +4,8 @@ import type { RestSubscriptionDTO } from "./dto/subscriptionDto";
 
 export interface SubscriptionRepository {
   findAll(): Promise<RestSubscriptionDTO[]>;
+  /** Resolves with `undefined` if the subscription does not exist or belongs to another user. */
+  findById(id: string): Promise<RestSubscriptionDTO | undefined>;
   insert(newSubscription: RestSubscriptionDTO): Promise<RestSubscriptionDTO>;
   update(subscription: RestSubscriptionDTO): Promise<RestSubscriptionDTO>;
 }
