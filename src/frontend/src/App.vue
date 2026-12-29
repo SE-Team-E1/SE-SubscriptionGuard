@@ -16,7 +16,7 @@ const route = useRoute();
   <v-app>
     <ListAppBar v-if="route.name === 'list'" :title="route.meta.pageTitle" />
     <AddAppBar v-else-if="route.name === 'add'" />
-    <DefaultAppBar v-else :title="route.meta.pageTitle">
+    <DefaultAppBar v-else :title="route.meta.pageTitle" :hide-menu="route.meta.layout === 'auth'">
     </DefaultAppBar>
     <v-main>
       <RouterView/>
