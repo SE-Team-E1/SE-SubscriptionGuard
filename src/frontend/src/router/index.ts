@@ -11,6 +11,12 @@ export const routes: RouteRecordRaw[] = [
     meta: { pageTitle: 'Abonnement hinzufügen', requiresAuth: true },
   },
   {
+    path: '/subscription/:id',
+    name: 'subscription-detail',
+    component: () => import('@/feature/detail/view/SubscriptionDetailView.vue'),
+    meta: { pageTitle: 'Abonnement', requiresAuth: true },
+  },
+  {
     path: '/overview',
     name: 'overview',
     component: () => import('@/feature/overview/view/OverviewView.vue'),
